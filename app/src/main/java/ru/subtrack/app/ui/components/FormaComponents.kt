@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,6 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +73,7 @@ fun FormaPrimaryButton(
         onClick = onClick,
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .semantics { role = Role.Button }
             .alpha(if (enabled) 1f else 0.55f),
         enabled = enabled,
         shape = shape,
@@ -118,6 +123,7 @@ fun FormaSecondaryButton(
         onClick = onClick,
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .semantics { role = Role.Button }
             .alpha(if (enabled) 1f else 0.55f),
         enabled = enabled,
         shape = shape,
@@ -167,6 +173,7 @@ fun <T> FormaSegmentedControl(
             .heightIn(min = 48.dp)
             .clip(trackShape)
             .background(colors.canvas)
+            .selectableGroup()
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +221,9 @@ fun FormaToggleChip(
     Surface(
         selected = selected,
         onClick = onClick,
-        modifier = modifier.minimumInteractiveComponentSize(),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .semantics { role = Role.Checkbox },
         shape = shape,
         color = if (selected) colors.bg else colors.canvas,
         contentColor = if (selected) colors.ink else colors.muted,
@@ -318,7 +327,13 @@ fun FormaTextField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    if (!errorText.isNullOrBlank()) {
+                        error(errorText)
+                    }
+                },
             singleLine = singleLine,
             keyboardOptions = keyboardOptions,
             interactionSource = interactionSource,
@@ -370,7 +385,8 @@ fun FormaTextField(
                     modifier = Modifier
                         .size(16.dp)
                         .clip(CircleShape)
-                        .background(colors.ink),
+                        .background(colors.ink)
+                        .clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

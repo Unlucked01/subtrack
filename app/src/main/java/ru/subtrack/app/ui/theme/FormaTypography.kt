@@ -40,6 +40,20 @@ val TabularTextStyle: TextStyle = TextStyle(
 )
 
 val FormaTypography: Typography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 57.sp,
+        lineHeight = 64.sp,
+        letterSpacing = (-1.2).sp,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 45.sp,
+        lineHeight = 52.sp,
+        letterSpacing = (-1.0).sp,
+    ),
     displaySmall = TextStyle(
         fontFamily = ManropeFontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -60,6 +74,13 @@ val FormaTypography: Typography = Typography(
         fontSize = 24.sp,
         lineHeight = 29.sp,
         letterSpacing = (-0.5).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = ManropeFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = ManropeFontFamily,
