@@ -8,3 +8,5 @@ app/build/
 .idea/
 .kotlin/
 .DS_Store
+macos/.build/
+macos/dist/

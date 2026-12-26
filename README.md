@@ -98,4 +98,23 @@ RELEASE_KEY_PASSWORD=ваш_пароль_ключа
 ```
 
 Готовый подписанный файл появится по пути:
-`app/build/outputs/apk/release/SubTrack-1.0.apk`
+`app/build/outputs/apk/release/SubTrack-1.1.apk`
+
+## Версия для macOS (SwiftUI)
+
+В каталоге `macos/` лежит нативная macOS-версия (macOS 14+, Swift 6, SwiftUI) в той же дизайн-системе Forma:
+- Те же польские пресеты (Claude / ChatGPT / Gemini + «Свой»), валюты `₽ / zł / $ / €`, пересчёт в рубли и редактируемые курсы.
+- Окно приложения + компактный поповер в меню-баре macOS.
+- Родные уведомления macOS (`UNUserNotificationCenter`) и экспорт повторяющегося события в **Apple Календарь** через `.ics` (без запросов доступа к календарю).
+
+Сборка тестов, `SubTrack.app` и образа `SubTrack-1.1-macOS.dmg`:
+
+```bash
+./macos/scripts/build-dmg.sh
+```
+
+Артефакты:
+- `macos/dist/SubTrack.app`
+- `macos/dist/SubTrack-1.1-macOS.dmg`
+
+При первом запуске на другом Mac без сертификата Apple Developer ID откройте приложение через **Правый клик → Открыть** (или `xattr -cr /Applications/SubTrack.app`).
