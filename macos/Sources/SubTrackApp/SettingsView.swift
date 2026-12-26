@@ -5,7 +5,6 @@ struct SettingsView: View {
     @Environment(\.forma) private var forma
     let store: AppStore
 
-    @State private var reminderTimeDate: Date = Date()
     @State private var showRatesSheet = false
     @State private var plnInput = ""
     @State private var usdInput = ""
@@ -74,19 +73,11 @@ struct SettingsView: View {
                                 .foregroundStyle(forma.muted)
                         }
                         Spacer()
-                        DatePicker(
-                            "",
-                            selection: $reminderTimeDate,
-                            displayedComponents: .hourAndMinute
-                        )
-                        .labelsHidden()
-                        .onChange(of: reminderTimeDate) { _, newValue in
-                            let comps = Calendar.current.dateComponents([.hour, .minute], from: newValue)
-                            let h = comps.hour ?? 10
-                            let m = comps.minute ?? 0
-                            if h != store.settings.reminderHour || m != store.settings.reminderMinute {
-                                store.setReminderTime(hour: h, minute: m)
-                            }
+                        FormaTimePickerButton(
+                            hour: store.settings.reminderHour,
+                            minute: store.settings.reminderMinute
+                        ) { h, m in
+                            store.setReminderTime(hour: h, minute: m)
                         }
                     }
                     .padding(.vertical, 14)
@@ -144,10 +135,6 @@ struct SettingsView: View {
         }
         .background(forma.bg)
         .onAppear {
-            reminderTimeDate = CalendarDate.today().toDate(
-                hour: store.settings.reminderHour,
-                minute: store.settings.reminderMinute
-            )
             Task { await store.refreshNotificationStatus() }
         }
         .sheet(isPresented: $showRatesSheet) {

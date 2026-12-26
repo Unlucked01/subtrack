@@ -13,11 +13,11 @@ struct EditorView: View {
     @State private var amountInput: String = ServicePreset.claude.defaultTier
         .map { Formatting.formatAmountForInput($0.amountMinor) } ?? ""
     @State private var currency: CurrencyCode = ServicePreset.claude.defaultTier?.currency ?? .eur
-    @State private var paidUntilDate: Date = BillingDateCalculator.stepMonths(
+    @State private var paidUntil: CalendarDate = BillingDateCalculator.stepMonths(
         from: .today(),
         steps: 1,
         anchorDay: CalendarDate.today().day
-    ).toDate(hour: 12, minute: 0)
+    )
     @State private var recipientNote: String = ""
     @State private var remind3Days: Bool = true
     @State private var remind1Day: Bool = true
@@ -141,34 +141,11 @@ struct EditorView: View {
                         }
                     }
 
-                    // Paid until (any date!)
-                    VStack(alignment: .leading, spacing: 6) {
-                        fieldLabel("Оплачено до")
-                        HStack {
-                            DatePicker(
-                                "",
-                                selection: $paidUntilDate,
-                                displayedComponents: .date
-                            )
-                            .labelsHidden()
-                            .datePickerStyle(.field)
-                            Spacer()
-                            Text(Formatting.formatFullDate(CalendarDate(from: paidUntilDate)))
-                                .font(FormaFont.font(size: 13, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(forma.muted)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 38)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(forma.bg)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(forma.line2, lineWidth: 1)
-                                )
-                        )
-                    }
+                    // Paid until (custom Forma calendar popover)
+                    FormaDateField(
+                        label: "Оплачено до",
+                        selectedDate: $paidUntil
+                    )
 
                     FormaTextField(
                         label: "Кому переводить (необязательно)",
@@ -267,7 +244,7 @@ struct EditorView: View {
         planName = existing.planName
         amountInput = Formatting.formatAmountForInput(existing.amountMinor)
         currency = existing.currency
-        paidUntilDate = existing.paidUntil.toDate(hour: 12, minute: 0)
+        paidUntil = existing.paidUntil
         recipientNote = existing.recipientNote
         remind3Days = existing.remind3Days
         remind1Day = existing.remind1Day
@@ -320,7 +297,6 @@ struct EditorView: View {
         amountError = parsedAmount == nil ? "Введите сумму больше 0" : nil
         guard nameError == nil, let amountMinor = parsedAmount else { return }
 
-        let paidUntil = CalendarDate(from: paidUntilDate)
         let today = store.today
 
         if let id = subscriptionId, var existing = store.subscription(byId: id) {
