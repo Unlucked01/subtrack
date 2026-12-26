@@ -1,34 +1,131 @@
+<div align="center">
+
+<img src="ios/SubTrack/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" width="96" height="96" alt="SubTrack icon" />
+
 # SubTrack
 
-**SubTrack** — локальное Android-приложение для учёта общих AI- и цифровых подписок (Claude, ChatGPT, Gemini и произвольных сервисов). Работает полностью офлайн, без аккаунтов, серверов и телеметрии.
+**Локальный трекер общих AI-подписок для Android, macOS и iOS.**<br/>
+Напоминает, когда пора перевести деньги за Claude, ChatGPT, Gemini или любую другую подписку — полностью офлайн, без аккаунтов, серверов и телеметрии.
+
+<p>
+  <a href="https://github.com/Unlucked01/subtrack/releases/tag/v1.1">
+    <img src="https://img.shields.io/badge/release-v1.1-1E9A5F?style=flat-square" alt="Release v1.1" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-17191E?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/macOS-14%2B-17191E?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
+  <img src="https://img.shields.io/badge/iOS-17%2B-17191E?style=flat-square&logo=ios&logoColor=white" alt="iOS 17+" />
+  <img src="https://img.shields.io/badge/offline--first-100%25-3D414A?style=flat-square" alt="Offline-first" />
+</p>
+
+<p>
+  <a href="#скачать">Скачать</a> ·
+  <a href="#возможности">Возможности</a> ·
+  <a href="#тарифы-и-валюты">Тарифы и валюты</a> ·
+  <a href="#дизайн-система-forma">Дизайн Forma</a> ·
+  <a href="#архитектура">Архитектура</a> ·
+  <a href="#сборка-из-исходников">Сборка</a>
+</p>
+
+</div>
+
+---
+
+## Скачать
+
+Готовые сборки доступны на странице [**Release v1.1**](https://github.com/Unlucked01/subtrack/releases/tag/v1.1):
+
+| Платформа | Файл | Требования | Установка |
+| :--- | :--- | :--- | :--- |
+| **Android** | [`SubTrack-1.1.apk`](https://github.com/Unlucked01/subtrack/releases/download/v1.1/SubTrack-1.1.apk) | Android 8.0+ | Подписанный релизный APK — ставится напрямую на телефон |
+| **macOS** | [`SubTrack-1.1-macOS.dmg`](https://github.com/Unlucked01/subtrack/releases/download/v1.1/SubTrack-1.1-macOS.dmg) | macOS 14+ (Apple Silicon) | Перетащите в `Applications`, при первом запуске: правый клик → **Открыть** |
+| **iOS** | [`SubTrack-1.1-iOS.ipa`](https://github.com/Unlucked01/subtrack/releases/download/v1.1/SubTrack-1.1-iOS.ipa) | iOS 17+ (iPhone) | Неподписанный IPA — через **AltStore**, **SideStore**, **Sideloadly** или **TrollStore** |
+
+> **Подсказка для macOS:** если Gatekeeper блокирует запуск приложения без сертификата Apple Developer ID, снимите атрибут карантина командой `xattr -cr /Applications/SubTrack.app`.
+
+---
 
 ## Возможности
 
-- **Дашборд подписок:** месячная сводка расходов с раздельным суммированием по валютам (`₽`, `$`, `€`), подсчёт активных подписок, ближайший платёж и сортировка по срочности.
-- **Детали подписки:** обратный отсчёт до даты оплаты, прогресс-бар текущего цикла, быстрое продление в один тап с отменой через Snackbar («Отменить»), заметка получателя (например, «Егор · СБП») и история платежей.
-- **Редактор подписок:** пресеты `Claude`, `ChatGPT`, `Gemini` и свой сервис, помесячный и годовой периоды с сохранением дня привязки (`billingAnchorDay`), гибкие триггеры напоминаний.
-- **Локальные push-напоминания:** планирование через `WorkManager` (за 3 дня, за 1 день, в день оплаты) с проверкой актуальности даты оплаты, исключающей «призрачные» уведомления после продления, и переходом по deep link `subtrack://subscription/{id}`.
-- **Календарь:** добавление повторяющегося события оплаты в Google Календарь (`ACTION_INSERT`) с автоматическим fallback на системный календарь.
-- **Настройки:** выбор темы (Системная / Светлая / Тёмная), общее время напоминаний и быстрый переход к системным настройкам уведомлений.
+- **Единый дашборд в рублях** — для каждой зарубежной подписки рядом с оригинальной ценой показывается эквивалент (`≈ … ₽`), а в шапке считается общая сумма в месяц и разбивка по валютам.
+- **Честный расчёт даты продления** — кнопка **«Оплатил · продлить до …»** сдвигает подписку на месяц вперёд, сохраняя исходный день оплаты (`billingAnchorDay`, без сползания на 28-е после февраля), записывает платёж в историю и даёт 7 секунд на отмену (**«Отменить»**).
+- **Локальные push-уведомления** — напоминания за 3 дня, за 1 день и в день оплаты в выбранное локальное время. После продления старые слоты автоматически перепланируются, а тап по пушу ведёт сразу в карточку подписки (`subtrack://subscription/{id}`).
+- **Интеграция с календарём на каждой платформе:**
+  - Android — Google Календарь (`ACTION_INSERT`) с fallback на системный календарь.
+  - macOS — экспорт повторяющегося ежемесячного события `.ics` в **Apple Календарь**.
+  - iOS — нативный экран добавления события (`EKEventEditViewController`) без лишних запросов доступа к календарю на iOS 17+.
+- **Меню-бар на macOS** — компактный поповер в строке меню показывает ближайший платёж и позволяет продлить подписку в один клик, не открывая основное окно.
+- **Кастомный календарь Forma** — на macOS и iOS используется собственный монохромный пикер даты и времени с быстрыми кнопками `Сегодня` и `+1 месяц`.
+
+---
+
+## Тарифы и валюты
+
+В редакторе встроены актуальные помесячные тарифы региона **Польша (с VAT 23%)** и свободный ввод для любых других сервисов в валютах `₽`, `zł`, `$`, `€`.
+
+| Сервис | Валюта | Встроенные тарифы (в месяц) |
+| :--- | :---: | :--- |
+| **Claude** | `EUR` | `Pro` · 22,14 € &nbsp;·&nbsp; `Max 5x` · 110,70 € &nbsp;·&nbsp; `Max 20x` · 221,40 € &nbsp;·&nbsp; `Свой` |
+| **ChatGPT** | `PLN` | `Go` · 34,99 zł &nbsp;·&nbsp; `Plus` · 99,99 zł &nbsp;·&nbsp; `Pro 100` · 439 zł &nbsp;·&nbsp; `Pro 200` · 999,99 zł &nbsp;·&nbsp; `Свой` |
+| **Gemini** | `PLN` | `AI Plus` · 23,99 zł &nbsp;·&nbsp; `AI Pro` · 97,99 zł &nbsp;·&nbsp; `AI Ultra 5x` · 469,99 zł &nbsp;·&nbsp; `AI Ultra 20x` · 979,99 zł &nbsp;·&nbsp; `Свой` |
+| **Своя** | `₽ / zł / $ / €` | Произвольное название, тариф и сумма в месяц |
+
+**Курсы к рублю по умолчанию** (редактируются в *Настройки → Курсы к рублю* с учётом комиссий):
+
+```text
+1 zł = 22 ₽   ·   1 $ = 110 ₽   ·   1 € = 100 ₽
+```
+
+---
 
 ## Дизайн-система Forma
 
-Интерфейс построен на дизайн-системе **Forma**:
+Все три клиента построены на единой монохромной дизайн-системе **Forma**:
 
-- Светлая и тёмная монохромные темы на токенах Forma (`bg`, `canvas`, `line`, `line2`, `ink`, `ink2`, `muted`, `faint`) и плоская сетка с разделителями `1 dp` без карточек и теней.
-- Семантические акценты для статусов оплаты (`ok`, `warn`, `danger`): оплачено (`PAID`), скоро (`DUE_SOON`), сегодня (`DUE_TODAY`) и просрочено (`OVERDUE`).
-- Типографика **Manrope** с поддержкой табличных цифр (`tnum`) для сумм и дат.
-- Режим edge-to-edge и системный Splash Screen.
+- **Плоская типографическая сетка** — тонкие разделители `1 pt / 1 dp`, без карточек, теней, градиентов и лишнего визуального шума.
+- **Шрифт Manrope** с табличными цифрами (`tnum` / `monospacedDigit`) для ровного выравнивания сумм и дат.
+- **Точечные статусные акценты** (`7 pt / 7 dp`) только там, где это помогает мгновенно считать срок оплаты.
+
+| Токен | Светлая тема | Тёмная тема | Назначение |
+| :--- | :---: | :---: | :--- |
+| `bg` | `#FFFFFF` | `#16181D` | Основной фон |
+| `canvas` | `#F4F5F7` | `#202328` | Подложка контролов и сегментов |
+| `line` | `#E8E9EC` | `#30343C` | Разделители `1 pt / 1 dp` |
+| `ink` | `#17191E` | `#F2F3F5` | Основной текст и первичные кнопки |
+| `ok` | `#1E9A5F` | `#63D69A` | Оплачено (больше 3 дней) |
+| `warn` | `#C97A16` | `#E8A84C` | Скоро оплата (1–3 дня) |
+| `danger` | `#C9372C` | `#F2736A` | Сегодня или просрочено |
+
+---
 
 ## Архитектура
 
-- **UI:** Jetpack Compose + Material 3, Navigation Compose с type-safe маршрутами (`kotlinx.serialization`).
-- **Данные:** Room (`SubTrackDatabase`) как единый источник правды (SSOT) с транзакционным продлением и откатом (`renewInTransaction` / `revertRenewal`), DataStore Preferences для настроек.
-- **Фоновые задачи:** `WorkManager` (`WorkManagerReminderScheduler`, `SubscriptionReminderWorker`, `ReminderPlanner`).
-- **DI:** ручной контейнер зависимостей `AppContainer` в `SubTrackApplication`.
-- **Минимум SDK / Цель:** `minSdk 26`, `targetSdk 36`, `compileSdk 36`, Kotlin + JVM 17.
+```text
+subtrack/
+├── app/                          # Android (Kotlin, Jetpack Compose, Room, WorkManager)
+├── macos/
+│   ├── Sources/SubTrackCore/     # Общее Swift-ядро для macOS и iOS (модели, даты, курсы, хранилище)
+│   ├── Sources/SubTrackApp/      # macOS SwiftUI + MenuBarExtra + .ics календарь
+│   ├── Tests/SubTrackCoreTests/  # Unit-тесты ядра
+│   └── scripts/build-dmg.sh      # Сборка SubTrack.app и DMG
+└── ios/
+    ├── project.yml               # Спецификация XcodeGen (подключает ../macos/Sources/SubTrackCore)
+    ├── SubTrack.xcodeproj/       # Готовый проект Xcode
+    ├── SubTrack/                 # iOS SwiftUI + EKEventEditViewController + локальные пуши
+    └── scripts/build-ipa.sh      # Сборка и упаковка SubTrack-1.1-iOS.ipa
+```
 
-## Сборка и тестирование
+| Платформа | Стек | Хранилище | Напоминания | Календарь |
+| :--- | :--- | :--- | :--- | :--- |
+| **Android** | Kotlin · Jetpack Compose · Material 3 | Room (SSOT) + DataStore | `WorkManager` | Google Calendar Intent (`ACTION_INSERT`) |
+| **macOS** | Swift 6 · SwiftUI · `MenuBarExtra` | `LocalStore` (atomic JSON) | `UNUserNotificationCenter` | Apple Calendar (`.ics` + `RRULE`) |
+| **iOS** | Swift 6 · SwiftUI · Observation | `LocalStore` (atomic JSON) | `UNUserNotificationCenter` | `EKEventEditViewController` |
+
+---
+
+## Сборка из исходников
+
+<details>
+<summary><strong>Android</strong> — Gradle, тесты, lint, подпись APK и демо-данные</summary>
 
 ```bash
 # Unit-тесты (модели, расчёт дат, Room DAO, WorkManager, ViewModels)
@@ -37,79 +134,57 @@
 # Android Lint
 ./gradlew :app:lintDebug
 
-# Debug APK
+# Debug APK -> app/build/outputs/apk/debug/SubTrack-1.1-debug.apk
 ./gradlew :app:assembleDebug
 
-# Release APK с R8 (минификация и сжатие ресурсов)
+# Release APK с R8 -> app/build/outputs/apk/release/SubTrack-1.1.apk
 ./gradlew :app:assembleRelease
 ```
 
-Артефакты сборки сохраняются в:
-- `app/build/outputs/apk/debug/SubTrack-1.0-debug.apk`
-- `app/build/outputs/apk/release/SubTrack-1.0.apk`
+#### Подпись релизного APK
 
-## Демо-данные (только debug-сборка)
-
-Debug-сборка имеет `applicationId = ru.subtrack.app.debug` и включает `DemoDataReceiver`, защищённый разрешением `android.permission.DUMP` (вызвать может только `adb`, сторонние приложения не имеют доступа).
-
-После установки debug-сборки заполните базу демо-набором командой:
-
-```bash
-adb shell am broadcast -a ru.subtrack.app.debug.SEED_DEMO -n ru.subtrack.app.debug/ru.subtrack.app.debug.DemoDataReceiver
-```
-
-Приёмник отменит текущие напоминания, очистит таблицы, запишет 3 подписки по `2 200 ₽` (получатель `Егор · СБП`) относительно текущей даты и перепланирует уведомления:
-1. **Gemini** (`AI Pro`) — просрочена на 1 день (`today - 1`).
-2. **Claude** (`Pro`) — оплата через 2 дня (`today + 2`) + 3 исторических платежа по `2 200 ₽` за последние 3 цикла.
-3. **ChatGPT** (`Plus`) — оплата через 16 дней (`today + 16`).
-
-## Сборка подписанного `SubTrack-1.0.apk` для друзей
-
-Для распространения релизной сборки без Play Market нужно один раз создать keystore и указать его параметры в `local.properties` (оба файла уже добавлены в `.gitignore`).
-
-### 1. Создайте keystore (один раз)
+Создайте keystore один раз и сохраните его в надёжном месте (файлы `*.jks` и `local.properties` уже в `.gitignore`):
 
 ```bash
 keytool -genkeypair -v \
-  -keystore release-keystore.jks \
+  -keystore subtrack-release.jks \
   -alias subtrack \
   -keyalg RSA \
   -keysize 2048 \
   -validity 10000
 ```
 
-Сохраните файл `release-keystore.jks` и пароли в надёжном месте — при потере ключа обновления поверх уже установленного APK не установятся.
-
-### 2. Пропишите параметры подписи в `local.properties`
-
-Добавьте в файл `local.properties` в корне проекта (или передайте те же переменные через окружение):
+Укажите параметры в `local.properties` в корне репозитория:
 
 ```properties
-RELEASE_STORE_FILE=release-keystore.jks
+RELEASE_STORE_FILE=subtrack-release.jks
 RELEASE_STORE_PASSWORD=ваш_пароль_хранилища
 RELEASE_KEY_ALIAS=subtrack
 RELEASE_KEY_PASSWORD=ваш_пароль_ключа
 ```
 
-### 3. Соберите подписанный APK
+#### Демо-данные (только debug-сборка)
+
+Debug-сборка (`ru.subtrack.app.debug`) содержит `DemoDataReceiver` под разрешением `android.permission.DUMP`. Заполнить базу тремя тестовыми подписками можно через `adb`:
 
 ```bash
-./gradlew :app:assembleRelease
+adb shell am broadcast \
+  -a ru.subtrack.app.debug.SEED_DEMO \
+  -n ru.subtrack.app.debug/ru.subtrack.app.debug.DemoDataReceiver
 ```
 
-Готовый подписанный файл появится по пути:
-`app/build/outputs/apk/release/SubTrack-1.1.apk`
+</details>
 
-## Версия для macOS (SwiftUI)
+<details>
+<summary><strong>macOS</strong> — SwiftPM тесты, <code>SubTrack.app</code> и <code>SubTrack-1.1-macOS.dmg</code></summary>
 
-В каталоге `macos/` лежит нативная macOS-версия (macOS 14+, Swift 6, SwiftUI) в той же дизайн-системе Forma:
-- Те же польские пресеты (Claude / ChatGPT / Gemini + «Свой»), валюты `₽ / zł / $ / €`, пересчёт в рубли и редактируемые курсы.
-- Окно приложения + компактный поповер в меню-баре macOS.
-- Родные уведомления macOS (`UNUserNotificationCenter`) и экспорт повторяющегося события в **Apple Календарь** через `.ics` (без запросов доступа к календарю).
-
-Сборка тестов, `SubTrack.app` и образа `SubTrack-1.1-macOS.dmg`:
+Требуется Xcode 16+ (Swift 6) на macOS 14+:
 
 ```bash
+# Прогнать unit-тесты общего ядра SubTrackCore
+cd macos && swift test
+
+# Собрать релизный SubTrack.app и образ DMG
 ./macos/scripts/build-dmg.sh
 ```
 
@@ -117,22 +192,21 @@ RELEASE_KEY_PASSWORD=ваш_пароль_ключа
 - `macos/dist/SubTrack.app`
 - `macos/dist/SubTrack-1.1-macOS.dmg`
 
-При первом запуске на другом Mac без сертификата Apple Developer ID откройте приложение через **Правый клик → Открыть** (или `xattr -cr /Applications/SubTrack.app`).
+</details>
 
-## Версия для iOS / iPhone (SwiftUI)
+<details>
+<summary><strong>iOS</strong> — XcodeGen, <code>SubTrack.xcodeproj</code> и <code>SubTrack-1.1-iOS.ipa</code></summary>
 
-В каталоге `ios/` лежит нативная iOS-версия (iOS 17+, Swift 6, SwiftUI) с общим ядром `macos/Sources/SubTrackCore` в дизайн-системе Forma:
-- Те же польские пресеты (Claude / ChatGPT / Gemini + «Свой»), валюты `₽ / zł / $ / €`, пересчёт в рубли и редактируемые курсы.
-- Кастомный монохромный календарь и выбор времени Forma (без громоздких системных колёс).
-- Локальные push-уведомления iOS (`UNUserNotificationCenter`) и нативный экран добавления повторяющегося события в **Apple Календарь** (`EKEventEditViewController`, без лишних запросов доступа к календарю на iOS 17+).
-
-Сборка `.xcodeproj` (через XcodeGen) и неподписанного `SubTrack-1.1-iOS.ipa`:
+Требуется Xcode 16+ с установленным iOS SDK и [`xcodegen`](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
 
 ```bash
+# Перегенерировать проект, проверить сборку на симуляторе и упаковать IPA
 ./ios/scripts/build-ipa.sh
 ```
 
 Артефакт:
 - `ios/dist/SubTrack-1.1-iOS.ipa`
 
-Установка на iPhone без App Store: откройте `SubTrack-1.1-iOS.ipa` через **AltStore**, **SideStore**, **Sideloadly** или **TrollStore** (либо соберите напрямую из `ios/SubTrack.xcodeproj` в Xcode на свой iPhone).
+Для прямой установки на свой iPhone со своим Apple ID достаточно открыть `ios/SubTrack.xcodeproj` в Xcode, выбрать свою команду в *Signing & Capabilities* и нажать **Run**.
+
+</details>
