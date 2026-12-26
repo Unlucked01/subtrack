@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Debug builds only: seeds Room with demo subscriptions and payment history.
+             Only the shell (adb) holds DUMP, so other apps cannot trigger it.
+             adb shell am broadcast -a ru.subtrack.app.debug.SEED_DEMO -n ru.subtrack.app.debug/ru.subtrack.app.debug.DemoDataReceiver -->
+        <receiver
+            android:name=".debug.DemoDataReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ru.subtrack.app.debug.SEED_DEMO" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
