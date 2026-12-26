@@ -225,7 +225,7 @@ fun SubscriptionEditorScreen(
                                 selected = state.currency,
                                 label = { it.symbol },
                                 onSelect = { onEvent(SubscriptionEditorEvent.OnCurrencySelected(it)) },
-                                modifier = Modifier.width(136.dp),
+                                modifier = Modifier.width(156.dp),
                             )
                         }
                     }

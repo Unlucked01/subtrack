@@ -238,7 +238,10 @@ private fun DashboardSummaryStrip(
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false),
+                horizontalAlignment = Alignment.End,
+            ) {
                 Text(
                     text = "Ближайшая",
                     style = MaterialTheme.typography.labelSmall,
