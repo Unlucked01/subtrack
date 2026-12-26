@@ -118,3 +118,21 @@ RELEASE_KEY_PASSWORD=ваш_пароль_ключа
 - `macos/dist/SubTrack-1.1-macOS.dmg`
 
 При первом запуске на другом Mac без сертификата Apple Developer ID откройте приложение через **Правый клик → Открыть** (или `xattr -cr /Applications/SubTrack.app`).
+
+## Версия для iOS / iPhone (SwiftUI)
+
+В каталоге `ios/` лежит нативная iOS-версия (iOS 17+, Swift 6, SwiftUI) с общим ядром `macos/Sources/SubTrackCore` в дизайн-системе Forma:
+- Те же польские пресеты (Claude / ChatGPT / Gemini + «Свой»), валюты `₽ / zł / $ / €`, пересчёт в рубли и редактируемые курсы.
+- Кастомный монохромный календарь и выбор времени Forma (без громоздких системных колёс).
+- Локальные push-уведомления iOS (`UNUserNotificationCenter`) и нативный экран добавления повторяющегося события в **Apple Календарь** (`EKEventEditViewController`, без лишних запросов доступа к календарю на iOS 17+).
+
+Сборка `.xcodeproj` (через XcodeGen) и неподписанного `SubTrack-1.1-iOS.ipa`:
+
+```bash
+./ios/scripts/build-ipa.sh
+```
+
+Артефакт:
+- `ios/dist/SubTrack-1.1-iOS.ipa`
+
+Установка на iPhone без App Store: откройте `SubTrack-1.1-iOS.ipa` через **AltStore**, **SideStore**, **Sideloadly** или **TrollStore** (либо соберите напрямую из `ios/SubTrack.xcodeproj` в Xcode на свой iPhone).

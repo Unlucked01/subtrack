@@ -10,3 +10,6 @@ app/build/
 .DS_Store
 macos/.build/
 macos/dist/
+ios/dist/
+ios/build/
+ios/*.xcodeproj/xcuserdata/

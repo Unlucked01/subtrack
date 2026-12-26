@@ -1,0 +1,61 @@
+name: SubTrack
+options:
+  bundleIdPrefix: ru.subtrack
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ru
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
+targets:
+  SubTrack:
+    type: application
+    platform: iOS
+    sources:
+      - path: SubTrack
+      - path: ../macos/Sources/SubTrackCore
+      - path: ../app/src/main/res/font/manrope_variable.ttf
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.subtrack.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: SubTrack/Info.plist
+    info:
+      path: SubTrack/Info.plist
+      properties:
+        CFBundleDisplayName: SubTrack
+        CFBundleDevelopmentRegion: ru
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIAppFonts:
+          - manrope_variable.ttf
+        NSCalendarsWriteOnlyAccessUsageDescription: SubTrack добавляет в календарь напоминание об оплате подписки.
+        CFBundleURLTypes:
+          - CFBundleURLName: ru.subtrack.ios
+            CFBundleURLSchemes: [subtrack]
+schemes:
+  SubTrack:
+    build:
+      targets:
+        SubTrack: all
+    archive:
+      config: Release
