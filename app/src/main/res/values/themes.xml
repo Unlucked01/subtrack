@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pre-Compose window theme; app colours are applied by SubTrackTheme in Compose. -->
+    <style name="Theme.SubTrack" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/subtrack_surface</item>
+    </style>
+
+    <!-- Splash Screen API: held until ThemeMode is read from DataStore. -->
+    <style name="Theme.SubTrack.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/subtrack_surface</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.SubTrack</item>
+    </style>
+</resources>

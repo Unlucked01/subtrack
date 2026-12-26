@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pre-Compose window background: Forma light bg -->
+    <color name="subtrack_surface">#FFFFFFFF</color>
+    <!-- Adaptive launcher icon background: Forma light ink -->
+    <color name="ic_launcher_background">#FF17191E</color>
+</resources>
