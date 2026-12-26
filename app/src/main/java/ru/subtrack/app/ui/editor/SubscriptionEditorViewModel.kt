@@ -19,6 +19,7 @@ import ru.subtrack.app.model.CurrencyCode
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.ServicePreset
 import ru.subtrack.app.model.Subscription
+import ru.subtrack.app.notifications.ReminderPlanner
 import ru.subtrack.app.notifications.SubscriptionNotificationDisplayer
 import java.time.LocalDate
 import java.util.Locale
@@ -276,6 +277,7 @@ class SubscriptionEditorViewModel(
     private fun handleSave() {
         val state = _uiState.value
         if (state.isLoading || state.isSaving) return
+        if (state.isEditing && originalSubscription == null) return
 
         val trimmedName = state.name.trim()
         val trimmedPlan = state.planName.trim()
@@ -369,11 +371,13 @@ class SubscriptionEditorViewModel(
                     subscription.remind1Day ||
                     subscription.remindOnDueDate
                 val settings = settingsRepository.getCurrent()
-                val shouldRequestPermission = saveResult.isFirstSubscription &&
-                    hasAnyReminder &&
-                    sdkInt >= Build.VERSION_CODES.TIRAMISU &&
-                    !settings.notificationPermissionRequested &&
-                    !notificationDisplayer.hasPermission()
+                val shouldRequestPermission = ReminderPlanner.shouldRequestNotificationPermission(
+                    isFirstSubscription = saveResult.isFirstSubscription,
+                    hasAnyReminderEnabled = hasAnyReminder,
+                    alreadyRequested = settings.notificationPermissionRequested,
+                    alreadyGranted = notificationDisplayer.hasPermission(),
+                    sdkInt = sdkInt,
+                )
 
                 if (shouldRequestPermission) {
                     settingsRepository.markNotificationPermissionRequested()
@@ -394,7 +398,7 @@ class SubscriptionEditorViewModel(
     private fun handleConfirmDelete() {
         val id = subscriptionId ?: return
         val state = _uiState.value
-        if (!state.isEditing || state.isSaving) return
+        if (!state.isEditing || state.isLoading || state.isSaving || originalSubscription == null) return
 
         _uiState.update { it.copy(isSaving = true, showDeleteConfirm = false) }
         viewModelScope.launch {

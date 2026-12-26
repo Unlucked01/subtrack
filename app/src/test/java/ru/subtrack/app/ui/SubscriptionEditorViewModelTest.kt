@@ -269,6 +269,24 @@ class SubscriptionEditorViewModelTest {
         assertEquals(SubscriptionEditorEffect.NavigateBack, viewModel.effects.first())
     }
 
+    @Test
+    fun editMode_missingSubscriptionSaveAndDeleteAreIgnored() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val repo = FakeSubscriptionRepository(today = today)
+            val viewModel = createViewModel(subscriptionId = "nonexistent", repo = repo)
+            advanceUntilIdle()
+
+            assertEquals(SubscriptionEditorEffect.NavigateBack, viewModel.effects.first())
+
+            viewModel.onEvent(SubscriptionEditorEvent.OnSaveClick)
+            viewModel.onEvent(SubscriptionEditorEvent.OnConfirmDelete)
+            advanceUntilIdle()
+
+            assertTrue(repo.saveCalls.isEmpty())
+            assertTrue(repo.deletedIds.isEmpty())
+            assertTrue(repo.getAll().isEmpty())
+        }
+
     private fun createViewModel(
         subscriptionId: String? = null,
         repo: FakeSubscriptionRepository = FakeSubscriptionRepository(today = today),
