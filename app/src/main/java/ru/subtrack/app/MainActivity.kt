@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        (application as? SubTrackApplication)?.rescheduleRemindersOnce()
 
         splashScreen.setKeepOnScreenCondition {
             mainViewModel.uiState.value is MainUiState.Loading

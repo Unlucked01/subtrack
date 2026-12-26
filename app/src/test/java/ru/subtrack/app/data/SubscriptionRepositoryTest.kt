@@ -47,6 +47,7 @@ class SubscriptionRepositoryTest {
     private lateinit var repository: RoomSubscriptionRepository
 
     private var nowInstant: Instant = Instant.parse("2026-01-20T09:00:00Z")
+    private lateinit var clockProvider: () -> Clock
     private val nextGeneratedId = AtomicInteger(1)
 
     @Before
@@ -68,17 +69,18 @@ class SubscriptionRepositoryTest {
         )
         fakeScheduler = FakeReminderScheduler()
 
-        val clock = object : Clock() {
+        var activeClock: Clock = object : Clock() {
             override fun getZone() = ZoneOffset.UTC
             override fun withZone(zone: java.time.ZoneId?) = this
             override fun instant(): Instant = nowInstant
         }
+        clockProvider = { activeClock }
 
         repository = RoomSubscriptionRepository(
             dao = database.subscriptionDao(),
             settingsRepository = fakeSettings,
             reminderScheduler = fakeScheduler,
-            clock = clock,
+            clock = { clockProvider() },
             idGenerator = { "event-${nextGeneratedId.getAndIncrement()}" },
         )
     }
@@ -148,6 +150,7 @@ class SubscriptionRepositoryTest {
         val receipt = repository.renew(sub.id)
         assertNotNull(receipt)
         assertEquals(1, repository.observePayments(sub.id).first().size)
+        fakeScheduler.cancelledIds.clear()
 
         repository.delete(sub.id)
 
@@ -169,6 +172,8 @@ class SubscriptionRepositoryTest {
         )
         repository.save(sub)
         fakeScheduler.scheduledCalls.clear()
+        fakeScheduler.cancelledIds.clear()
+        fakeScheduler.callLog.clear()
 
         val firstReceipt = repository.renew(sub.id)
         assertNotNull(firstReceipt)
@@ -191,8 +196,13 @@ class SubscriptionRepositoryTest {
         assertEquals(LocalDate.of(2026, 1, 31), payments[0].periodStart)
         assertEquals(LocalDate.of(2026, 2, 28), payments[0].periodEnd)
 
+        assertEquals(listOf(sub.id), fakeScheduler.cancelledIds)
         assertEquals(1, fakeScheduler.scheduledCalls.size)
         assertEquals(LocalDate.of(2026, 2, 28), fakeScheduler.scheduledCalls[0].subscription.paidUntil)
+        assertEquals(
+            listOf("cancel:sub-anchor", "schedule:sub-anchor:2026-02-28"),
+            fakeScheduler.callLog,
+        )
 
         // Second renewal should snap back to day 31 in March because anchorDay == 31 was preserved
         nowInstant = Instant.parse("2026-02-28T12:00:00Z")
@@ -300,6 +310,89 @@ class SubscriptionRepositoryTest {
         assertEquals(receipt.paymentEventId, payments[0].id)
     }
 
+    @Test
+    fun undoRenewal_afterManualPaidUntilEdit_returnsFalseAndLeavesEditAndPaymentIntact() = runTest {
+        nowInstant = Instant.parse("2026-01-31T12:00:00Z")
+        val sub = sampleSubscription(
+            id = "sub-stale-undo",
+            cycleStartDate = LocalDate.of(2025, 12, 31),
+            paidUntil = LocalDate.of(2026, 1, 31),
+            billingAnchorDay = 31,
+        )
+        repository.save(sub)
+        val receipt = repository.renew(sub.id)!!
+        assertEquals(LocalDate.of(2026, 2, 28), receipt.newPaidUntil)
+
+        // User manually edits paidUntil to a different date while the Undo snackbar receipt is still around
+        val afterRenew = repository.getById(sub.id)!!
+        repository.save(afterRenew.copy(paidUntil = LocalDate.of(2026, 3, 12)))
+        fakeScheduler.scheduledCalls.clear()
+
+        val undone = repository.undoRenewal(receipt)
+        assertFalse(undone)
+
+        val current = repository.getById(sub.id)!!
+        assertEquals(LocalDate.of(2026, 3, 12), current.paidUntil)
+        assertEquals(12, current.billingAnchorDay)
+
+        val payments = repository.observePayments(sub.id).first()
+        assertEquals(1, payments.size)
+        assertEquals(receipt.paymentEventId, payments[0].id)
+        assertTrue(fakeScheduler.scheduledCalls.isEmpty())
+    }
+
+    @Test
+    fun renew_evaluatesClockProviderPerCall() = runTest {
+        val sub = sampleSubscription(
+            id = "sub-tz",
+            cycleStartDate = LocalDate.of(2025, 12, 15),
+            paidUntil = LocalDate.of(2026, 1, 15),
+            billingAnchorDay = 15,
+        )
+        repository.save(sub)
+
+        // 2026-02-14 23:30 UTC is 2026-02-14 in UTC, but 2026-02-15 in UTC+3
+        val instant = Instant.parse("2026-02-14T23:30:00Z")
+        clockProvider = { Clock.fixed(instant, ZoneOffset.UTC) }
+        val utcReceipt = repository.renew(sub.id)!!
+        assertEquals(LocalDate.of(2026, 2, 15), utcReceipt.newPaidUntil)
+        assertTrue(repository.undoRenewal(utcReceipt))
+
+        // Switch timezone without recreating repository: clock provider must be re-evaluated
+        clockProvider = { Clock.fixed(instant, ZoneOffset.ofHours(3)) }
+        val mskReceipt = repository.renew(sub.id)!!
+        assertEquals(LocalDate.of(2026, 2, 15), repository.getById(sub.id)!!.cycleStartDate)
+        assertEquals(LocalDate.of(2026, 3, 15), mskReceipt.newPaidUntil)
+    }
+
+    @Test
+    fun save_rejectsInvalidAmountOrBillingAnchorDay() = runTest {
+        val base = sampleSubscription(id = "sub-invalid")
+
+        val nonPositiveAmounts = listOf(0L, -100L)
+        nonPositiveAmounts.forEach { badAmount ->
+            val threw = try {
+                repository.save(base.copy(amountMinor = badAmount))
+                false
+            } catch (_: IllegalArgumentException) {
+                true
+            }
+            assertTrue("Expected IllegalArgumentException for amountMinor=$badAmount", threw)
+        }
+
+        val badAnchors = listOf(0, 32, -1)
+        badAnchors.forEach { badAnchor ->
+            val threw = try {
+                repository.save(base.copy(billingAnchorDay = badAnchor))
+                false
+            } catch (_: IllegalArgumentException) {
+                true
+            }
+            assertTrue("Expected IllegalArgumentException for billingAnchorDay=$badAnchor", threw)
+        }
+        assertTrue(repository.getAll().isEmpty())
+    }
+
     private fun sampleSubscription(
         id: String,
         name: String = "Claude",
@@ -356,13 +449,17 @@ class SubscriptionRepositoryTest {
             java.util.Collections.synchronizedList(mutableListOf())
         val cancelledIds: MutableList<String> =
             java.util.Collections.synchronizedList(mutableListOf())
+        val callLog: MutableList<String> =
+            java.util.Collections.synchronizedList(mutableListOf())
 
         override fun schedule(subscription: Subscription, hour: Int, minute: Int) {
             scheduledCalls += ScheduledCall(subscription, hour, minute)
+            callLog += "schedule:${subscription.id}:${subscription.paidUntil}"
         }
 
         override fun cancel(subscriptionId: String) {
             cancelledIds += subscriptionId
+            callLog += "cancel:$subscriptionId"
         }
 
         override suspend fun rescheduleAll(subscriptions: List<Subscription>, hour: Int, minute: Int) {

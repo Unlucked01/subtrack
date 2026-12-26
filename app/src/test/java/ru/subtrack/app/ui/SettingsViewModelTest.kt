@@ -205,4 +205,30 @@ class SettingsViewModelTest {
             assertEquals(SettingsEffect.NavigateBack, viewModel.effects.first())
             job.cancel()
         }
+
+    @Test
+    fun permissionResult_grantedButSystemNotificationsDisabled_opensNotificationSettings() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val notifications = FakeNotificationDisplayer(permissionGranted = false)
+            val viewModel = SettingsViewModel(
+                settingsRepository = FakeSettingsRepository(),
+                subscriptionRepository = FakeSubscriptionRepository(),
+                reminderScheduler = FakeReminderScheduler(),
+                notificationDisplayer = notifications,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+            )
+
+            val job = backgroundScope.launch { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            // Runtime permission callback returns granted=true, yet system-level notifications remain disabled
+            viewModel.onEvent(SettingsEvent.OnNotificationPermissionResult(granted = true))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.notificationsEnabled)
+            assertEquals(0, notifications.testNotificationCount)
+            assertEquals(SettingsEffect.OpenNotificationSettings, viewModel.effects.first())
+
+            job.cancel()
+        }
 }

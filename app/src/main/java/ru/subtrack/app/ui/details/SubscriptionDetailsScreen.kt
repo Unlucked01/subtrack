@@ -96,7 +96,10 @@ fun SubscriptionDetailsRoute(
     ObserveAsEvents(viewModel.effects) { effect ->
         when (effect) {
             SubscriptionDetailsEffect.NavigateBack -> onNavigateBack()
-            is SubscriptionDetailsEffect.NavigateToEdit -> onNavigateToEdit(effect.subscriptionId)
+            is SubscriptionDetailsEffect.NavigateToEdit -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                onNavigateToEdit(effect.subscriptionId)
+            }
             is SubscriptionDetailsEffect.OpenCalendar -> {
                 val opened = appContainer.externalAppLauncher.addToCalendar(
                     subscription = effect.subscription,

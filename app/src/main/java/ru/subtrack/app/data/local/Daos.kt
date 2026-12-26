@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.Flow
 import ru.subtrack.app.model.BillingDateCalculator
 import java.time.LocalDate
 
+data class SaveTransactionResult(
+    val savedEntity: SubscriptionEntity,
+    val isFirstSubscription: Boolean,
+)
+
 data class RenewalTransactionResult(
     val updatedEntity: SubscriptionEntity,
     val paymentEventId: String,
@@ -40,10 +45,19 @@ interface SubscriptionDao {
     suspend fun upsert(entity: SubscriptionEntity)
 
     @Transaction
-    suspend fun upsertAndCheckFirst(entity: SubscriptionEntity): Boolean {
-        val hadNone = count() == 0
-        upsert(entity)
-        return hadNone
+    suspend fun saveInTransaction(entity: SubscriptionEntity): SaveTransactionResult {
+        val existing = getById(entity.id)
+        val isFirst = existing == null && count() == 0
+        val normalized = if (existing != null && existing.paidUntil != entity.paidUntil) {
+            entity.copy(billingAnchorDay = LocalDate.parse(entity.paidUntil).dayOfMonth)
+        } else {
+            entity
+        }
+        upsert(normalized)
+        return SaveTransactionResult(
+            savedEntity = normalized,
+            isFirstSubscription = isFirst,
+        )
     }
 
     @Query("DELETE FROM subscriptions WHERE id = :id")
@@ -68,8 +82,8 @@ interface SubscriptionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPaymentEvent(event: PaymentEventEntity)
 
-    @Query("DELETE FROM payment_events WHERE id = :eventId")
-    suspend fun deletePaymentEventById(eventId: String): Int
+    @Query("DELETE FROM payment_events WHERE id = :eventId AND subscriptionId = :subscriptionId")
+    suspend fun deletePaymentEventById(eventId: String, subscriptionId: String): Int
 
     @Transaction
     suspend fun renewInTransaction(
@@ -120,16 +134,22 @@ interface SubscriptionDao {
     suspend fun revertRenewal(
         subscriptionId: String,
         paymentEventId: String,
+        expectedNewPaidUntil: String,
         previousCycleStart: String,
         previousPaidUntil: String,
     ): Boolean {
-        val deleted = deletePaymentEventById(paymentEventId)
+        val current = getById(subscriptionId) ?: return false
+        if (current.paidUntil != expectedNewPaidUntil) return false
+        val deleted = deletePaymentEventById(
+            eventId = paymentEventId,
+            subscriptionId = subscriptionId,
+        )
         if (deleted != 1) return false
-        updateDates(
+        val updated = updateDates(
             id = subscriptionId,
             cycleStartDate = previousCycleStart,
             paidUntil = previousPaidUntil,
         )
-        return true
+        return updated == 1
     }
 }

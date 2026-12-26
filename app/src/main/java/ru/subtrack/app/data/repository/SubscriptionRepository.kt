@@ -41,7 +41,7 @@ class RoomSubscriptionRepository(
     private val dao: SubscriptionDao,
     private val settingsRepository: SettingsRepository,
     private val reminderScheduler: ReminderScheduler,
-    private val clock: Clock = Clock.systemDefaultZone(),
+    private val clock: () -> Clock = Clock::systemDefaultZone,
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
 ) : SubscriptionRepository {
 
@@ -61,18 +61,19 @@ class RoomSubscriptionRepository(
         dao.getById(id)?.toModel()
 
     override suspend fun save(subscription: Subscription): SaveSubscriptionResult {
-        val existing = dao.getById(subscription.id)?.toModel()
-        val normalized = if (existing != null && existing.paidUntil != subscription.paidUntil) {
-            subscription.copy(billingAnchorDay = subscription.paidUntil.dayOfMonth)
-        } else {
-            subscription
+        require(subscription.amountMinor > 0L) {
+            "Subscription amountMinor must be positive, got ${subscription.amountMinor}"
         }
-        val isFirst = dao.upsertAndCheckFirst(normalized.toEntity())
+        require(subscription.billingAnchorDay in 1..31) {
+            "Subscription billingAnchorDay must be in 1..31, got ${subscription.billingAnchorDay}"
+        }
+        val result = dao.saveInTransaction(subscription.toEntity())
+        val saved = result.savedEntity.toModel()
         val settings = settingsRepository.getCurrent()
-        reminderScheduler.schedule(normalized, settings.reminderHour, settings.reminderMinute)
+        reminderScheduler.schedule(saved, settings.reminderHour, settings.reminderMinute)
         return SaveSubscriptionResult(
-            subscription = normalized,
-            isFirstSubscription = isFirst,
+            subscription = saved,
+            isFirstSubscription = result.isFirstSubscription,
         )
     }
 
@@ -82,13 +83,15 @@ class RoomSubscriptionRepository(
     }
 
     override suspend fun renew(subscriptionId: String): RenewalReceipt? {
+        val currentClock = clock()
         val result = dao.renewInTransaction(
             subscriptionId = subscriptionId,
-            today = LocalDate.now(clock),
-            paidAtEpochMillis = clock.millis(),
+            today = LocalDate.now(currentClock),
+            paidAtEpochMillis = currentClock.millis(),
             paymentEventId = idGenerator(),
         ) ?: return null
         val settings = settingsRepository.getCurrent()
+        reminderScheduler.cancel(subscriptionId)
         reminderScheduler.schedule(
             result.updatedEntity.toModel(),
             settings.reminderHour,
@@ -107,6 +110,7 @@ class RoomSubscriptionRepository(
         val reverted = dao.revertRenewal(
             subscriptionId = receipt.subscriptionId,
             paymentEventId = receipt.paymentEventId,
+            expectedNewPaidUntil = receipt.newPaidUntil.toString(),
             previousCycleStart = receipt.previousCycleStart.toString(),
             previousPaidUntil = receipt.previousPaidUntil.toString(),
         )

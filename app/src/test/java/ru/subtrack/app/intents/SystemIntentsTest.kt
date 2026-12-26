@@ -270,6 +270,28 @@ class SystemIntentsTest {
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started[1].action)
     }
 
+    @Test
+    fun androidExternalAppLauncher_evaluatesZoneIdDynamicallyPerCall() {
+        val started = mutableListOf<Intent>()
+        val context = FakeLauncherContext(baseContext) { intent ->
+            started += Intent(intent)
+        }
+        var currentZone = ZoneId.of("UTC")
+        val launcher: ExternalAppLauncher = AndroidExternalAppLauncher(
+            context = context,
+            zoneId = { currentZone },
+        )
+        val sub = sampleSubscription(paidUntil = LocalDate.of(2026, 12, 28))
+
+        assertTrue(launcher.addToCalendar(sub, reminderHour = 10, reminderMinute = 0))
+        currentZone = ZoneId.of("Europe/Moscow")
+        assertTrue(launcher.addToCalendar(sub, reminderHour = 10, reminderMinute = 0))
+
+        assertEquals(2, started.size)
+        assertEquals("UTC", started[0].getStringExtra(CalendarContract.Events.EVENT_TIMEZONE))
+        assertEquals("Europe/Moscow", started[1].getStringExtra(CalendarContract.Events.EVENT_TIMEZONE))
+    }
+
     private fun sampleSubscription(
         id: String = "sub-1",
         name: String = "Claude",

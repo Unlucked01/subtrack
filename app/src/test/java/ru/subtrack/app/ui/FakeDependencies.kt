@@ -140,9 +140,11 @@ class FakeSubscriptionRepository(
 
     override suspend fun undoRenewal(receipt: RenewalReceipt): Boolean {
         undoCalls += receipt
-        val existingPayment = paymentsFlow.value.firstOrNull { it.id == receipt.paymentEventId }
-            ?: return false
         val existingSub = getById(receipt.subscriptionId) ?: return false
+        if (existingSub.paidUntil != receipt.newPaidUntil) return false
+        val existingPayment = paymentsFlow.value.firstOrNull {
+            it.id == receipt.paymentEventId && it.subscriptionId == receipt.subscriptionId
+        } ?: return false
         paymentsFlow.value = paymentsFlow.value.filterNot { it.id == existingPayment.id }
         val restored = existingSub.copy(
             cycleStartDate = receipt.previousCycleStart,

@@ -430,13 +430,15 @@ fun FormaSnackbarHost(
             Row(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
                     text = snackbarData.visuals.message,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 6.dp),
                     style = MaterialTheme.typography.bodyMedium
                         .merge(TabularTextStyle)
                         .copy(fontWeight = FontWeight.Medium),

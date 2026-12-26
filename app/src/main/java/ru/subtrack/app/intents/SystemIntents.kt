@@ -25,7 +25,7 @@ interface ExternalAppLauncher {
 
 class AndroidExternalAppLauncher(
     private val context: Context,
-    private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val zoneId: () -> ZoneId = ZoneId::systemDefault,
 ) : ExternalAppLauncher {
 
     override fun addToCalendar(
@@ -37,7 +37,7 @@ class AndroidExternalAppLauncher(
         subscription = subscription,
         reminderHour = reminderHour,
         reminderMinute = reminderMinute,
-        zoneId = zoneId,
+        zoneId = zoneId(),
     )
 
     override fun openNotificationSettings(): Boolean =

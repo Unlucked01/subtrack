@@ -152,8 +152,12 @@ class SettingsViewModel(
             if (granted && hasPermission) {
                 if (notificationDisplayer.showTestNotification()) {
                     _effects.send(SettingsEffect.ShowMessage("Тестовое уведомление отправлено"))
+                } else {
+                    _effects.send(SettingsEffect.OpenNotificationSettings)
                 }
-            } else if (!granted) {
+            } else if (granted) {
+                _effects.send(SettingsEffect.OpenNotificationSettings)
+            } else {
                 _effects.send(SettingsEffect.ShowMessage("Уведомления отключены"))
             }
         }

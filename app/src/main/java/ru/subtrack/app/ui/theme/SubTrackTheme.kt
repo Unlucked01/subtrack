@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import ru.subtrack.app.model.ThemeMode
@@ -75,6 +76,7 @@ private fun formaLightColorScheme(colors: FormaColors): ColorScheme = lightColor
     onBackground = colors.ink,
     surface = colors.bg,
     onSurface = colors.ink,
+    surfaceTint = Color.Transparent,
     surfaceVariant = colors.canvas,
     onSurfaceVariant = colors.muted,
     surfaceContainerLowest = colors.bg,
@@ -106,6 +108,7 @@ private fun formaDarkColorScheme(colors: FormaColors): ColorScheme = darkColorSc
     onBackground = colors.ink,
     surface = colors.bg,
     onSurface = colors.ink,
+    surfaceTint = Color.Transparent,
     surfaceVariant = colors.canvas,
     onSurfaceVariant = colors.muted,
     surfaceContainerLowest = colors.bg,
