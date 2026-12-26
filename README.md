@@ -45,8 +45,8 @@
 ```
 
 Артефакты сборки сохраняются в:
-- `app/build/outputs/apk/debug/app-debug.apk`
-- `app/build/outputs/apk/release/app-release-unsigned.apk` (или `app-release.apk`, если настроена подпись)
+- `app/build/outputs/apk/debug/SubTrack-1.0-debug.apk`
+- `app/build/outputs/apk/release/SubTrack-1.0.apk`
 
 ## Демо-данные (только debug-сборка)
 
@@ -63,7 +63,7 @@ adb shell am broadcast -a ru.subtrack.app.debug.SEED_DEMO -n ru.subtrack.app.deb
 2. **Claude** (`Pro`) — оплата через 2 дня (`today + 2`) + 3 исторических платежа по `2 200 ₽` за последние 3 цикла.
 3. **ChatGPT** (`Plus`) — оплата через 16 дней (`today + 16`).
 
-## Сборка подписанного `app-release.apk` для друзей
+## Сборка подписанного `SubTrack-1.0.apk` для друзей
 
 Для распространения релизной сборки без Play Market нужно один раз создать keystore и указать его параметры в `local.properties` (оба файла уже добавлены в `.gitignore`).
 
@@ -98,4 +98,4 @@ RELEASE_KEY_PASSWORD=ваш_пароль_ключа
 ```
 
 Готовый подписанный файл появится по пути:
-`app/build/outputs/apk/release/app-release.apk`
+`app/build/outputs/apk/release/SubTrack-1.0.apk`

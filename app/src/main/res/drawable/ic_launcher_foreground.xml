@@ -4,17 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimalist Forma mark: stacked subscription bars + status dot -->
+    <!-- Forma-style SubTrack emblem: crisp billing cycle ring + emerald status dot -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,38 L71,38 C72.66,38 74,39.34 74,41 L74,41 C74,42.66 72.66,44 71,44 L37,44 C35.34,44 34,42.66 34,41 L34,41 C34,39.34 35.34,38 37,38 Z" />
+        android:pathData="M72.90,52.01 A19,19 0 1,1 55.99,35.10"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,51 L71,51 C72.66,51 74,52.34 74,54 L74,54 C74,55.66 72.66,57 71,57 L37,57 C35.34,57 34,55.66 34,54 L34,54 C34,52.34 35.34,51 37,51 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,64 L55,64 C56.66,64 58,65.34 58,67 L58,67 C58,68.66 56.66,70 55,70 L37,70 C35.34,70 34,68.66 34,67 L34,67 C34,65.34 35.34,64 37,64 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M70,63 A4,4 0 1,1 70,71 A4,4 0 1,1 70,63 Z" />
+        android:fillColor="#FF1E9A5F"
+        android:pathData="M67.44,35.96 A4.6,4.6 0 1,1 67.44,45.16 A4.6,4.6 0 1,1 67.44,35.96 Z" />
 </vector>

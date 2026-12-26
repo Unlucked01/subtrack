@@ -1,3 +1,4 @@
+import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 import java.util.Properties
 
 plugins {
@@ -88,6 +89,19 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+
+    applicationVariants.all {
+        val variantName = buildType.name
+        val appVersion = versionName
+        outputs.forEach { rawOutput ->
+            val output = rawOutput as? BaseVariantOutputImpl ?: return@forEach
+            output.outputFileName = if (variantName == "release") {
+                "SubTrack-$appVersion.apk"
+            } else {
+                "SubTrack-$appVersion-$variantName.apk"
+            }
+        }
     }
 }
 
