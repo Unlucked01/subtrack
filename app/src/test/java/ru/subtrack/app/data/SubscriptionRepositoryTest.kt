@@ -2,10 +2,15 @@ package ru.subtrack.app.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +47,7 @@ class SubscriptionRepositoryTest {
     private lateinit var repository: RoomSubscriptionRepository
 
     private var nowInstant: Instant = Instant.parse("2026-01-20T09:00:00Z")
-    private var nextGeneratedId: Int = 1
+    private val nextGeneratedId = AtomicInteger(1)
 
     @Before
     fun setUp() {
@@ -74,7 +79,7 @@ class SubscriptionRepositoryTest {
             settingsRepository = fakeSettings,
             reminderScheduler = fakeScheduler,
             clock = clock,
-            idGenerator = { "event-${nextGeneratedId++}" },
+            idGenerator = { "event-${nextGeneratedId.getAndIncrement()}" },
         )
     }
 
@@ -200,6 +205,38 @@ class SubscriptionRepositoryTest {
     @Test
     fun renew_returnsNullForUnknownSubscription() = runTest {
         assertNull(repository.renew("missing-id"))
+        assertTrue(fakeScheduler.scheduledCalls.isEmpty())
+    }
+
+    @Test
+    fun renew_concurrentCallsAreSerializedAtomicallyWithoutDuplicatePeriods() = runBlocking {
+        nowInstant = Instant.parse("2026-01-31T12:00:00Z")
+        val sub = sampleSubscription(
+            id = "sub-concurrent",
+            cycleStartDate = LocalDate.of(2025, 12, 31),
+            paidUntil = LocalDate.of(2026, 1, 31),
+            billingAnchorDay = 31,
+        )
+        repository.save(sub)
+
+        val receipts = listOf(
+            async(Dispatchers.IO) { repository.renew(sub.id) },
+            async(Dispatchers.IO) { repository.renew(sub.id) },
+        ).awaitAll().filterNotNull()
+
+        assertEquals(2, receipts.size)
+        val payments = repository.observePayments(sub.id).first()
+        assertEquals(2, payments.size)
+
+        val periods = payments.map { it.periodStart to it.periodEnd }.toSet()
+        assertEquals(
+            setOf(
+                LocalDate.of(2026, 1, 31) to LocalDate.of(2026, 2, 28),
+                LocalDate.of(2026, 2, 28) to LocalDate.of(2026, 3, 31),
+            ),
+            periods,
+        )
+        assertEquals(LocalDate.of(2026, 3, 31), repository.getById(sub.id)!!.paidUntil)
     }
 
     @Test
@@ -315,8 +352,10 @@ class SubscriptionRepositoryTest {
     )
 
     private class FakeReminderScheduler : ReminderScheduler {
-        val scheduledCalls = mutableListOf<ScheduledCall>()
-        val cancelledIds = mutableListOf<String>()
+        val scheduledCalls: MutableList<ScheduledCall> =
+            java.util.Collections.synchronizedList(mutableListOf())
+        val cancelledIds: MutableList<String> =
+            java.util.Collections.synchronizedList(mutableListOf())
 
         override fun schedule(subscription: Subscription, hour: Int, minute: Int) {
             scheduledCalls += ScheduledCall(subscription, hour, minute)

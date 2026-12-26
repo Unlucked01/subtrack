@@ -2,11 +2,9 @@ package ru.subtrack.app.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import ru.subtrack.app.data.local.PaymentEventEntity
 import ru.subtrack.app.data.local.SubscriptionDao
 import ru.subtrack.app.data.local.toEntity
 import ru.subtrack.app.data.local.toModel
-import ru.subtrack.app.model.BillingDateCalculator
 import ru.subtrack.app.model.PaymentEvent
 import ru.subtrack.app.model.Subscription
 import ru.subtrack.app.notifications.ReminderScheduler
@@ -84,42 +82,24 @@ class RoomSubscriptionRepository(
     }
 
     override suspend fun renew(subscriptionId: String): RenewalReceipt? {
-        val current = dao.getById(subscriptionId)?.toModel() ?: return null
-        val today = LocalDate.now(clock)
-        val calculation = BillingDateCalculator.calculateRenewal(
-            paidUntil = current.paidUntil,
-            period = current.billingPeriod,
-            anchorDay = current.billingAnchorDay,
-            today = today,
-        )
-        val paymentEventId = idGenerator()
-        val paymentEvent = PaymentEventEntity(
-            id = paymentEventId,
-            subscriptionId = current.id,
+        val result = dao.renewInTransaction(
+            subscriptionId = subscriptionId,
+            today = LocalDate.now(clock),
             paidAtEpochMillis = clock.millis(),
-            amountMinor = current.amountMinor,
-            currency = current.currency.name,
-            periodStart = calculation.newCycleStart.toString(),
-            periodEnd = calculation.newPaidUntil.toString(),
-        )
-        dao.applyRenewal(
-            subscriptionId = current.id,
-            newCycleStart = calculation.newCycleStart.toString(),
-            newPaidUntil = calculation.newPaidUntil.toString(),
-            paymentEvent = paymentEvent,
-        )
-        val updated = current.copy(
-            cycleStartDate = calculation.newCycleStart,
-            paidUntil = calculation.newPaidUntil,
-        )
+            paymentEventId = idGenerator(),
+        ) ?: return null
         val settings = settingsRepository.getCurrent()
-        reminderScheduler.schedule(updated, settings.reminderHour, settings.reminderMinute)
+        reminderScheduler.schedule(
+            result.updatedEntity.toModel(),
+            settings.reminderHour,
+            settings.reminderMinute,
+        )
         return RenewalReceipt(
-            subscriptionId = current.id,
-            paymentEventId = paymentEventId,
-            previousCycleStart = current.cycleStartDate,
-            previousPaidUntil = current.paidUntil,
-            newPaidUntil = calculation.newPaidUntil,
+            subscriptionId = subscriptionId,
+            paymentEventId = result.paymentEventId,
+            previousCycleStart = result.previousCycleStart,
+            previousPaidUntil = result.previousPaidUntil,
+            newPaidUntil = result.newPaidUntil,
         )
     }
 

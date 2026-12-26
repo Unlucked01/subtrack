@@ -7,6 +7,16 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import ru.subtrack.app.model.BillingDateCalculator
+import java.time.LocalDate
+
+data class RenewalTransactionResult(
+    val updatedEntity: SubscriptionEntity,
+    val paymentEventId: String,
+    val previousCycleStart: LocalDate,
+    val previousPaidUntil: LocalDate,
+    val newPaidUntil: LocalDate,
+)
 
 @Dao
 interface SubscriptionDao {
@@ -62,19 +72,48 @@ interface SubscriptionDao {
     suspend fun deletePaymentEventById(eventId: String): Int
 
     @Transaction
-    suspend fun applyRenewal(
+    suspend fun renewInTransaction(
         subscriptionId: String,
-        newCycleStart: String,
-        newPaidUntil: String,
-        paymentEvent: PaymentEventEntity,
-    ) {
+        today: LocalDate,
+        paidAtEpochMillis: Long,
+        paymentEventId: String,
+    ): RenewalTransactionResult? {
+        val currentEntity = getById(subscriptionId) ?: return null
+        val current = currentEntity.toModel()
+        val calculation = BillingDateCalculator.calculateRenewal(
+            paidUntil = current.paidUntil,
+            period = current.billingPeriod,
+            anchorDay = current.billingAnchorDay,
+            today = today,
+        )
+        val newCycleStart = calculation.newCycleStart.toString()
+        val newPaidUntil = calculation.newPaidUntil.toString()
         val updated = updateDates(
-            id = subscriptionId,
+            id = current.id,
             cycleStartDate = newCycleStart,
             paidUntil = newPaidUntil,
         )
-        check(updated == 1) { "Subscription $subscriptionId not found during renewal" }
+        if (updated != 1) return null
+        val paymentEvent = PaymentEventEntity(
+            id = paymentEventId,
+            subscriptionId = current.id,
+            paidAtEpochMillis = paidAtEpochMillis,
+            amountMinor = current.amountMinor,
+            currency = current.currency.name,
+            periodStart = newCycleStart,
+            periodEnd = newPaidUntil,
+        )
         insertPaymentEvent(paymentEvent)
+        return RenewalTransactionResult(
+            updatedEntity = currentEntity.copy(
+                cycleStartDate = newCycleStart,
+                paidUntil = newPaidUntil,
+            ),
+            paymentEventId = paymentEventId,
+            previousCycleStart = current.cycleStartDate,
+            previousPaidUntil = current.paidUntil,
+            newPaidUntil = calculation.newPaidUntil,
+        )
     }
 
     @Transaction
