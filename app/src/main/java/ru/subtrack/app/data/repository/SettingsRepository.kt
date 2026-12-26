@@ -1,0 +1,89 @@
+package ru.subtrack.app.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import ru.subtrack.app.model.AppSettings
+import ru.subtrack.app.model.ThemeMode
+import java.io.IOException
+
+val Context.subTrackSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "subtrack_settings",
+)
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+    suspend fun getCurrent(): AppSettings
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setReminderTime(hour: Int, minute: Int)
+    suspend fun markNotificationPermissionRequested()
+}
+
+class DataStoreSettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+) : SettingsRepository {
+
+    override val settings: Flow<AppSettings> = dataStore.data
+        .catch { cause ->
+            if (cause is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw cause
+            }
+        }
+        .map { prefs ->
+            val themeMode = prefs[KEY_THEME_MODE]
+                ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
+                ?: ThemeMode.SYSTEM
+            AppSettings(
+                themeMode = themeMode,
+                reminderHour = prefs[KEY_REMINDER_HOUR] ?: DEFAULT_REMINDER_HOUR,
+                reminderMinute = prefs[KEY_REMINDER_MINUTE] ?: DEFAULT_REMINDER_MINUTE,
+                notificationPermissionRequested = prefs[KEY_NOTIFICATION_PERMISSION_REQUESTED] ?: false,
+            )
+        }
+
+    override suspend fun getCurrent(): AppSettings = settings.first()
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    override suspend fun setReminderTime(hour: Int, minute: Int) {
+        require(hour in 0..23) { "hour must be in 0..23, got $hour" }
+        require(minute in 0..59) { "minute must be in 0..59, got $minute" }
+        dataStore.edit { prefs ->
+            prefs[KEY_REMINDER_HOUR] = hour
+            prefs[KEY_REMINDER_MINUTE] = minute
+        }
+    }
+
+    override suspend fun markNotificationPermissionRequested() {
+        dataStore.edit { prefs ->
+            prefs[KEY_NOTIFICATION_PERMISSION_REQUESTED] = true
+        }
+    }
+
+    private companion object {
+        val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_REMINDER_HOUR = intPreferencesKey("reminder_hour")
+        val KEY_REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+        val KEY_NOTIFICATION_PERMISSION_REQUESTED =
+            booleanPreferencesKey("notification_permission_requested")
+
+        const val DEFAULT_REMINDER_HOUR = 10
+        const val DEFAULT_REMINDER_MINUTE = 0
+    }
+}
