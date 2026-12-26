@@ -119,13 +119,14 @@ private class DemoSeeder(
             period = BillingPeriod.MONTHLY,
             today = today,
         )
+        val tier = preset.defaultTier
         return Subscription(
             id = id,
             preset = preset,
             name = name,
             planName = planName,
-            amountMinor = DEMO_AMOUNT_MINOR,
-            currency = CurrencyCode.RUB,
+            amountMinor = tier?.amountMinor ?: DEMO_AMOUNT_MINOR,
+            currency = tier?.currency ?: CurrencyCode.RUB,
             billingPeriod = BillingPeriod.MONTHLY,
             cycleStartDate = cycleStart,
             paidUntil = paidUntil,
@@ -166,8 +167,8 @@ private class DemoSeeder(
                     .atZone(zoneId)
                     .toInstant()
                     .toEpochMilli(),
-                amountMinor = DEMO_AMOUNT_MINOR,
-                currency = CurrencyCode.RUB,
+                amountMinor = claude.amountMinor,
+                currency = claude.currency,
                 periodStart = periodStart,
                 periodEnd = periodEnd,
             )

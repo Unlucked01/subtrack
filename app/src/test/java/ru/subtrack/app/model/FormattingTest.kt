@@ -105,4 +105,23 @@ class FormattingTest {
         assertEquals("10:00", Formatting.formatTime(10, 0))
         assertEquals("09:05", Formatting.formatTime(9, 5))
     }
+
+    @Test
+    fun plnFormattingAndRubExchangeRateConversion() {
+        assertEquals("99,99 zł", Formatting.formatMoney(9_999L, CurrencyCode.PLN))
+        assertEquals("439 zł", Formatting.formatMoney(43_900L, CurrencyCode.PLN))
+
+        val rates = ExchangeRates()
+        assertEquals(219_978L, rates.convertToRubMinor(9_999L, CurrencyCode.PLN))
+        assertEquals("≈ 2\u00A0200 ₽", Formatting.formatRubEstimate(219_978L))
+        assertEquals(221_400L, rates.convertToRubMinor(2_214L, CurrencyCode.EUR))
+        assertEquals("≈ 2\u00A0214 ₽", Formatting.formatRubEstimate(221_400L))
+        assertEquals(220_000L, rates.convertToRubMinor(2_000L, CurrencyCode.USD))
+        assertEquals(150_000L, rates.convertToRubMinor(150_000L, CurrencyCode.RUB))
+
+        assertEquals(
+            "1 zł = 22 ₽ · 1 $ = 110 ₽ · 1 € = 100 ₽",
+            Formatting.formatExchangeRatesSummary(rates),
+        )
+    }
 }

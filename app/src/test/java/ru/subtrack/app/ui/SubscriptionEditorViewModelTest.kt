@@ -32,18 +32,21 @@ class SubscriptionEditorViewModelTest {
     private val nowMillis = 1_798_272_000_000L
 
     @Test
-    fun createDefaults_selectsClaudeWith2200RubMonthlyAndAllRemindersOn() =
+    fun createDefaults_selectsClaudePolandProAndHidesCustomAmountFields() =
         runTest(mainDispatcherRule.testDispatcher) {
             val viewModel = createViewModel()
+            advanceUntilIdle()
             val state = viewModel.uiState.value
 
             assertFalse(state.isEditing)
             assertEquals(ServicePreset.CLAUDE, state.preset)
+            assertEquals("claude_pro", state.selectedTierId)
             assertEquals("Claude", state.name)
             assertEquals("Pro", state.planName)
-            assertEquals("2200", state.amountInput)
-            assertEquals(CurrencyCode.RUB, state.currency)
-            assertEquals(BillingPeriod.MONTHLY, state.billingPeriod)
+            assertEquals("22,14", state.amountInput)
+            assertEquals(CurrencyCode.EUR, state.currency)
+            assertFalse(state.showCustomAmountFields)
+            assertEquals("≈ 2\u00A0214 ₽", state.rubEstimateText)
             assertEquals(today.plusMonths(1), state.paidUntil)
             assertTrue(state.remind3Days)
             assertTrue(state.remind1Day)
@@ -51,38 +54,61 @@ class SubscriptionEditorViewModelTest {
         }
 
     @Test
-    fun presetSwitching_updatesDefaultsUnlessUserManuallyEditedAmount() =
+    fun presetAndTierSwitching_appliesPolandPricesAndSupportsCustomAmountToggle() =
         runTest(mainDispatcherRule.testDispatcher) {
             val viewModel = createViewModel()
+            advanceUntilIdle()
 
+            // Claude Max 5x and Max 20x
+            viewModel.onEvent(SubscriptionEditorEvent.OnPlanTierSelected("claude_max_5x"))
+            assertEquals("Max 5x", viewModel.uiState.value.planName)
+            assertEquals("110,70", viewModel.uiState.value.amountInput)
+            assertEquals(CurrencyCode.EUR, viewModel.uiState.value.currency)
+
+            viewModel.onEvent(SubscriptionEditorEvent.OnPlanTierSelected("claude_max_20x"))
+            assertEquals("Max 20x", viewModel.uiState.value.planName)
+            assertEquals("221,40", viewModel.uiState.value.amountInput)
+
+            // Switch to ChatGPT -> Plus 99,99 PLN, then Pro 200 999,99 PLN
             viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.CHATGPT))
-            assertEquals(ServicePreset.CHATGPT, viewModel.uiState.value.preset)
+            assertEquals("chatgpt_plus", viewModel.uiState.value.selectedTierId)
             assertEquals("ChatGPT", viewModel.uiState.value.name)
             assertEquals("Plus", viewModel.uiState.value.planName)
-            assertEquals("2200", viewModel.uiState.value.amountInput)
-            assertEquals(CurrencyCode.RUB, viewModel.uiState.value.currency)
+            assertEquals("99,99", viewModel.uiState.value.amountInput)
+            assertEquals(CurrencyCode.PLN, viewModel.uiState.value.currency)
+            assertEquals("≈ 2\u00A0200 ₽", viewModel.uiState.value.rubEstimateText)
 
+            viewModel.onEvent(SubscriptionEditorEvent.OnPlanTierSelected("chatgpt_pro_200"))
+            assertEquals("Pro 200", viewModel.uiState.value.planName)
+            assertEquals("999,99", viewModel.uiState.value.amountInput)
+
+            // Switch to Gemini -> AI Pro 97,99 PLN, then AI Ultra 20x 979,99 PLN
             viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.GEMINI))
+            assertEquals("gemini_ai_pro", viewModel.uiState.value.selectedTierId)
             assertEquals("Gemini", viewModel.uiState.value.name)
             assertEquals("AI Pro", viewModel.uiState.value.planName)
-            assertEquals("2200", viewModel.uiState.value.amountInput)
+            assertEquals("97,99", viewModel.uiState.value.amountInput)
+            assertEquals(CurrencyCode.PLN, viewModel.uiState.value.currency)
 
+            viewModel.onEvent(SubscriptionEditorEvent.OnPlanTierSelected("gemini_ai_ultra_20x"))
+            assertEquals("AI Ultra 20x", viewModel.uiState.value.planName)
+            assertEquals("979,99", viewModel.uiState.value.amountInput)
+
+            // Tap custom tier chip -> opens custom amount input while preserving provider
+            viewModel.onEvent(SubscriptionEditorEvent.OnPlanTierSelected(null))
+            assertNull(viewModel.uiState.value.selectedTierId)
+            assertTrue(viewModel.uiState.value.showCustomAmountFields)
+            viewModel.onEvent(SubscriptionEditorEvent.OnCurrencySelected(CurrencyCode.RUB))
+            viewModel.onEvent(SubscriptionEditorEvent.OnAmountChange("2500"))
+            assertEquals("2500", viewModel.uiState.value.amountInput)
+            assertNull(viewModel.uiState.value.rubEstimateText)
+
+            // Switch to CUSTOM service -> clears name/plan/amount, defaults to RUB
             viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.CUSTOM))
             assertEquals("", viewModel.uiState.value.name)
             assertEquals("", viewModel.uiState.value.amountInput)
-
-            viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.CLAUDE))
-            assertEquals("2200", viewModel.uiState.value.amountInput)
-
-            // User edits amount manually -> switching presets preserves the entered amount
-            viewModel.onEvent(SubscriptionEditorEvent.OnAmountChange("2500"))
-            viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.CHATGPT))
-            assertEquals("ChatGPT", viewModel.uiState.value.name)
-            assertEquals("2500", viewModel.uiState.value.amountInput)
-
-            viewModel.onEvent(SubscriptionEditorEvent.OnPresetSelected(ServicePreset.GEMINI))
-            assertEquals("Gemini", viewModel.uiState.value.name)
-            assertEquals("2500", viewModel.uiState.value.amountInput)
+            assertEquals(CurrencyCode.RUB, viewModel.uiState.value.currency)
+            assertTrue(viewModel.uiState.value.showCustomAmountFields)
         }
 
     @Test
@@ -111,7 +137,7 @@ class SubscriptionEditorViewModelTest {
         }
 
     @Test
-    fun amountWithComma_savesExactMinorUnitsAndRespectsFieldLengthLimits() =
+    fun amountWithComma_savesExactMinorUnitsMonthlyAndRespectsFieldLengthLimits() =
         runTest(mainDispatcherRule.testDispatcher) {
             val repo = FakeSubscriptionRepository(today = today)
             val viewModel = createViewModel(repo = repo)
@@ -120,14 +146,15 @@ class SubscriptionEditorViewModelTest {
             viewModel.onEvent(SubscriptionEditorEvent.OnNameChange("A".repeat(80)))
             viewModel.onEvent(SubscriptionEditorEvent.OnPlanNameChange("B".repeat(60)))
             viewModel.onEvent(SubscriptionEditorEvent.OnRecipientNoteChange("C".repeat(150)))
-            viewModel.onEvent(SubscriptionEditorEvent.OnCurrencySelected(CurrencyCode.USD))
-            viewModel.onEvent(SubscriptionEditorEvent.OnAmountChange("19,99"))
+            viewModel.onEvent(SubscriptionEditorEvent.OnCurrencySelected(CurrencyCode.PLN))
+            viewModel.onEvent(SubscriptionEditorEvent.OnAmountChange("99,99"))
             viewModel.onEvent(SubscriptionEditorEvent.OnSaveClick)
             advanceUntilIdle()
 
             val saved = repo.saveCalls.single()
-            assertEquals(1999L, saved.amountMinor)
-            assertEquals(CurrencyCode.USD, saved.currency)
+            assertEquals(9_999L, saved.amountMinor)
+            assertEquals(CurrencyCode.PLN, saved.currency)
+            assertEquals(BillingPeriod.MONTHLY, saved.billingPeriod)
             assertEquals(60, saved.name.length)
             assertEquals(40, saved.planName.length)
             assertEquals(120, saved.recipientNote.length)
@@ -170,28 +197,34 @@ class SubscriptionEditorViewModelTest {
         }
 
     @Test
-    fun editMode_preservesAnchorWhenDateUnchanged_updatesAnchorWhenChanged_andDeletes() =
+    fun editMode_matchesTier_preservesAnchorWhenDateUnchanged_updatesAnchorWhenChanged_andDeletes() =
         runTest(mainDispatcherRule.testDispatcher) {
             val existing = sampleSubscription(
                 id = "sub-edit",
+                preset = ServicePreset.CLAUDE,
                 name = "Claude",
+                planName = "Pro",
+                amountMinor = 2_214L,
+                currency = CurrencyCode.EUR,
                 cycleStartDate = LocalDate.of(2026, 1, 31),
                 paidUntil = LocalDate.of(2026, 2, 28),
                 billingAnchorDay = 31,
             )
             val repo = FakeSubscriptionRepository(initialSubscriptions = listOf(existing), today = today)
 
-            // 1. Edit without changing paidUntil -> preserves billingAnchorDay == 31
+            // 1. Edit without changing paidUntil -> recognizes claude_pro tier and preserves anchor == 31
             val vm1 = createViewModel(subscriptionId = existing.id, repo = repo)
             advanceUntilIdle()
             assertTrue(vm1.uiState.value.isEditing)
-            assertEquals("2200", vm1.uiState.value.amountInput)
+            assertEquals("claude_pro", vm1.uiState.value.selectedTierId)
+            assertEquals("22,14", vm1.uiState.value.amountInput)
 
-            vm1.onEvent(SubscriptionEditorEvent.OnPlanNameChange("Max"))
+            vm1.onEvent(SubscriptionEditorEvent.OnPlanTierSelected("claude_max_5x"))
             vm1.onEvent(SubscriptionEditorEvent.OnSaveClick)
             advanceUntilIdle()
             assertEquals(31, repo.getById(existing.id)!!.billingAnchorDay)
-            assertEquals("Max", repo.getById(existing.id)!!.planName)
+            assertEquals("Max 5x", repo.getById(existing.id)!!.planName)
+            assertEquals(11_070L, repo.getById(existing.id)!!.amountMinor)
 
             // 2. Edit with changed paidUntil -> updates billingAnchorDay to new dayOfMonth
             val vm2 = createViewModel(subscriptionId = existing.id, repo = repo)

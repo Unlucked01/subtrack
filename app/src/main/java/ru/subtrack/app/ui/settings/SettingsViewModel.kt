@@ -11,14 +11,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.subtrack.app.data.repository.SettingsRepository
 import ru.subtrack.app.data.repository.SubscriptionRepository
 import ru.subtrack.app.model.AppSettings
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.ThemeMode
 import ru.subtrack.app.notifications.ReminderScheduler
 import ru.subtrack.app.notifications.SubscriptionNotificationDisplayer
+
+data class ExchangeRatesDialogState(
+    val visible: Boolean = false,
+    val plnInput: String = "",
+    val usdInput: String = "",
+    val eurInput: String = "",
+    val error: String? = null,
+)
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -26,9 +36,14 @@ data class SettingsUiState(
     val reminderMinute: Int = 0,
     val notificationsEnabled: Boolean = false,
     val showTimePicker: Boolean = false,
+    val exchangeRates: ExchangeRates = ExchangeRates(),
+    val exchangeRatesDialog: ExchangeRatesDialogState = ExchangeRatesDialogState(),
 ) {
     val formattedReminderTime: String
         get() = Formatting.formatTime(reminderHour, reminderMinute)
+
+    val formattedExchangeRates: String
+        get() = Formatting.formatExchangeRatesSummary(exchangeRates)
 }
 
 sealed interface SettingsEvent {
@@ -37,6 +52,12 @@ sealed interface SettingsEvent {
     data object OnTimeClick : SettingsEvent
     data object OnDismissTimePicker : SettingsEvent
     data class OnReminderTimeSelected(val hour: Int, val minute: Int) : SettingsEvent
+    data object OnExchangeRatesClick : SettingsEvent
+    data object OnDismissExchangeRatesDialog : SettingsEvent
+    data class OnPlnRateChange(val value: String) : SettingsEvent
+    data class OnUsdRateChange(val value: String) : SettingsEvent
+    data class OnEurRateChange(val value: String) : SettingsEvent
+    data object OnSaveExchangeRates : SettingsEvent
     data object OnTestNotificationClick : SettingsEvent
     data object RefreshNotificationStatus : SettingsEvent
     data class OnNotificationPermissionResult(val granted: Boolean) : SettingsEvent
@@ -59,6 +80,7 @@ class SettingsViewModel(
 
     private val notificationsEnabled = MutableStateFlow(notificationDisplayer.hasPermission())
     private val showTimePicker = MutableStateFlow(false)
+    private val exchangeRatesDialog = MutableStateFlow(ExchangeRatesDialogState())
 
     private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
     val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
@@ -67,13 +89,16 @@ class SettingsViewModel(
         settingsRepository.settings,
         notificationsEnabled,
         showTimePicker,
-    ) { settings: AppSettings, enabled: Boolean, timePickerVisible: Boolean ->
+        exchangeRatesDialog,
+    ) { settings: AppSettings, enabled: Boolean, timePickerVisible: Boolean, ratesDialog: ExchangeRatesDialogState ->
         SettingsUiState(
             themeMode = settings.themeMode,
             reminderHour = settings.reminderHour,
             reminderMinute = settings.reminderMinute,
             notificationsEnabled = enabled,
             showTimePicker = timePickerVisible,
+            exchangeRates = settings.exchangeRates,
+            exchangeRatesDialog = ratesDialog,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -98,6 +123,20 @@ class SettingsViewModel(
                 showTimePicker.value = false
             }
             is SettingsEvent.OnReminderTimeSelected -> handleReminderTimeSelected(event.hour, event.minute)
+            SettingsEvent.OnExchangeRatesClick -> handleOpenExchangeRates()
+            SettingsEvent.OnDismissExchangeRatesDialog -> {
+                exchangeRatesDialog.value = ExchangeRatesDialogState()
+            }
+            is SettingsEvent.OnPlnRateChange -> {
+                exchangeRatesDialog.update { it.copy(plnInput = event.value, error = null) }
+            }
+            is SettingsEvent.OnUsdRateChange -> {
+                exchangeRatesDialog.update { it.copy(usdInput = event.value, error = null) }
+            }
+            is SettingsEvent.OnEurRateChange -> {
+                exchangeRatesDialog.update { it.copy(eurInput = event.value, error = null) }
+            }
+            SettingsEvent.OnSaveExchangeRates -> handleSaveExchangeRates()
             SettingsEvent.OnTestNotificationClick -> handleTestNotificationClick()
             SettingsEvent.RefreshNotificationStatus -> {
                 notificationsEnabled.value = notificationDisplayer.hasPermission()
@@ -105,6 +144,41 @@ class SettingsViewModel(
             is SettingsEvent.OnNotificationPermissionResult -> {
                 handleNotificationPermissionResult(event.granted)
             }
+        }
+    }
+
+    private fun handleOpenExchangeRates() {
+        viewModelScope.launch {
+            val rates = settingsRepository.getCurrent().exchangeRates
+            exchangeRatesDialog.value = ExchangeRatesDialogState(
+                visible = true,
+                plnInput = Formatting.formatAmountForInput(rates.plnToRubMinor),
+                usdInput = Formatting.formatAmountForInput(rates.usdToRubMinor),
+                eurInput = Formatting.formatAmountForInput(rates.eurToRubMinor),
+                error = null,
+            )
+        }
+    }
+
+    private fun handleSaveExchangeRates() {
+        val dialog = exchangeRatesDialog.value
+        val pln = Formatting.parseAmountToMinor(dialog.plnInput)
+        val usd = Formatting.parseAmountToMinor(dialog.usdInput)
+        val eur = Formatting.parseAmountToMinor(dialog.eurInput)
+        if (pln == null || usd == null || eur == null) {
+            exchangeRatesDialog.update { it.copy(error = "Введите курсы больше 0") }
+            return
+        }
+        viewModelScope.launch {
+            settingsRepository.setExchangeRates(
+                ExchangeRates(
+                    plnToRubMinor = pln,
+                    usdToRubMinor = usd,
+                    eurToRubMinor = eur,
+                ),
+            )
+            exchangeRatesDialog.value = ExchangeRatesDialogState()
+            _effects.send(SettingsEffect.ShowMessage("Курсы обновлены"))
         }
     }
 

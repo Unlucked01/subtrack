@@ -73,7 +73,10 @@ class AppContainer(
 
     fun dashboardViewModelFactory(): ViewModelProvider.Factory = viewModelFactory {
         initializer {
-            DashboardViewModel(subscriptionRepository = subscriptionRepository)
+            DashboardViewModel(
+                subscriptionRepository = subscriptionRepository,
+                settingsRepository = settingsRepository,
+            )
         }
     }
 

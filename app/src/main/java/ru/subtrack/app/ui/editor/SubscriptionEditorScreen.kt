@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.subtrack.app.di.AppContainer
-import ru.subtrack.app.model.BillingPeriod
 import ru.subtrack.app.model.CurrencyCode
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.ServicePreset
@@ -101,7 +102,7 @@ fun SubscriptionEditorRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SubscriptionEditorScreen(
     state: SubscriptionEditorUiState,
@@ -181,6 +182,58 @@ fun SubscriptionEditorScreen(
                         )
                     }
 
+                    if (state.preset.tiers.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FieldLabel("Тариф · Польша")
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                state.preset.tiers.forEach { tier ->
+                                    val priceLabel = Formatting.formatMoney(
+                                        amountMinor = tier.amountMinor,
+                                        currency = tier.currency,
+                                    )
+                                    FormaToggleChip(
+                                        label = "${tier.planName} · $priceLabel",
+                                        selected = state.selectedTierId == tier.id,
+                                        onClick = {
+                                            onEvent(SubscriptionEditorEvent.OnPlanTierSelected(tier.id))
+                                        },
+                                    )
+                                }
+                                FormaToggleChip(
+                                    label = "Свой",
+                                    selected = state.selectedTierId == null,
+                                    onClick = {
+                                        onEvent(SubscriptionEditorEvent.OnPlanTierSelected(null))
+                                    },
+                                )
+                            }
+                            if (!state.showCustomAmountFields) {
+                                val selectedTier = state.preset.tierById(state.selectedTierId)
+                                val rubText = state.rubEstimateText
+                                if (selectedTier != null) {
+                                    val priceSummary = Formatting.formatMoney(
+                                        amountMinor = selectedTier.amountMinor,
+                                        currency = selectedTier.currency,
+                                    )
+                                    val line = if (rubText != null) {
+                                        "$priceSummary ($rubText) · раз в месяц"
+                                    } else {
+                                        "$priceSummary · раз в месяц"
+                                    }
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodySmall.merge(TabularTextStyle),
+                                        color = colors.muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (state.showNameAndPlanFields || state.nameError != null) {
                         FormaTextField(
                             label = "Название",
@@ -204,46 +257,32 @@ fun SubscriptionEditorScreen(
                         )
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FieldLabel("Сумма")
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
+                    if (state.showCustomAmountFields || state.amountError != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FormaTextField(
-                                label = "",
+                                label = "Сумма в месяц",
                                 value = state.amountInput,
                                 onValueChange = { onEvent(SubscriptionEditorEvent.OnAmountChange(it)) },
                                 placeholder = "2200",
                                 errorText = state.amountError,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f),
                             )
                             FormaSegmentedControl(
                                 options = CurrencyCode.entries,
                                 selected = state.currency,
                                 label = { it.symbol },
                                 onSelect = { onEvent(SubscriptionEditorEvent.OnCurrencySelected(it)) },
-                                modifier = Modifier.width(156.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            val rubEstimate = state.rubEstimateText
+                            if (rubEstimate != null) {
+                                Text(
+                                    text = "$rubEstimate в месяц",
+                                    style = MaterialTheme.typography.bodySmall.merge(TabularTextStyle),
+                                    color = colors.muted,
+                                )
+                            }
                         }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FieldLabel("Период оплаты")
-                        FormaSegmentedControl(
-                            options = BillingPeriod.entries,
-                            selected = state.billingPeriod,
-                            label = { period ->
-                                when (period) {
-                                    BillingPeriod.MONTHLY -> "Месяц"
-                                    BillingPeriod.YEARLY -> "Год"
-                                }
-                            },
-                            onSelect = { onEvent(SubscriptionEditorEvent.OnBillingPeriodSelected(it)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
 
                     PaidUntilField(

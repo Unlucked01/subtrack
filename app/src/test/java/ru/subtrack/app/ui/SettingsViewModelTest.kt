@@ -8,10 +8,12 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import ru.subtrack.app.model.AppSettings
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.ThemeMode
 import ru.subtrack.app.ui.settings.SettingsEffect
 import ru.subtrack.app.ui.settings.SettingsEvent
@@ -228,6 +230,56 @@ class SettingsViewModelTest {
             assertFalse(viewModel.uiState.value.notificationsEnabled)
             assertEquals(0, notifications.testNotificationCount)
             assertEquals(SettingsEffect.OpenNotificationSettings, viewModel.effects.first())
+
+            job.cancel()
+        }
+
+    @Test
+    fun exchangeRatesDialog_validatesAndPersistsUpdatedRates() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val settingsRepo = FakeSettingsRepository()
+            val viewModel = SettingsViewModel(
+                settingsRepository = settingsRepo,
+                subscriptionRepository = FakeSubscriptionRepository(),
+                reminderScheduler = FakeReminderScheduler(),
+                notificationDisplayer = FakeNotificationDisplayer(permissionGranted = true),
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+            )
+
+            val job = backgroundScope.launch { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            viewModel.onEvent(SettingsEvent.OnExchangeRatesClick)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.exchangeRatesDialog.visible)
+            assertEquals("22", viewModel.uiState.value.exchangeRatesDialog.plnInput)
+            assertEquals("110", viewModel.uiState.value.exchangeRatesDialog.usdInput)
+            assertEquals("100", viewModel.uiState.value.exchangeRatesDialog.eurInput)
+
+            // Invalid rate shows error and keeps dialog open
+            viewModel.onEvent(SettingsEvent.OnPlnRateChange("0"))
+            viewModel.onEvent(SettingsEvent.OnSaveExchangeRates)
+            advanceUntilIdle()
+            assertNotNull(viewModel.uiState.value.exchangeRatesDialog.error)
+            assertTrue(viewModel.uiState.value.exchangeRatesDialog.visible)
+
+            // Valid rates persist and close dialog
+            viewModel.onEvent(SettingsEvent.OnPlnRateChange("24,5"))
+            viewModel.onEvent(SettingsEvent.OnUsdRateChange("105"))
+            viewModel.onEvent(SettingsEvent.OnEurRateChange("112"))
+            viewModel.onEvent(SettingsEvent.OnSaveExchangeRates)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.exchangeRatesDialog.visible)
+            assertEquals(
+                ExchangeRates(
+                    plnToRubMinor = 2_450L,
+                    usdToRubMinor = 10_500L,
+                    eurToRubMinor = 11_200L,
+                ),
+                settingsRepo.getCurrent().exchangeRates,
+            )
+            assertEquals(SettingsEffect.ShowMessage("Курсы обновлены"), viewModel.effects.first())
 
             job.cancel()
         }

@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ru.subtrack.app.data.repository.DataStoreSettingsRepository
 import ru.subtrack.app.model.AppSettings
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.ThemeMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,12 +61,27 @@ class SettingsRepositoryTest {
 
             repository.setThemeMode(ThemeMode.DARK)
             repository.setReminderTime(hour = 8, minute = 45)
+            repository.setExchangeRates(
+                ExchangeRates(
+                    plnToRubMinor = 2_350L,
+                    usdToRubMinor = 10_800L,
+                    eurToRubMinor = 11_400L,
+                ),
+            )
             repository.markNotificationPermissionRequested()
 
             val current = repository.getCurrent()
             assertEquals(ThemeMode.DARK, current.themeMode)
             assertEquals(8, current.reminderHour)
             assertEquals(45, current.reminderMinute)
+            assertEquals(
+                ExchangeRates(
+                    plnToRubMinor = 2_350L,
+                    usdToRubMinor = 10_800L,
+                    eurToRubMinor = 11_400L,
+                ),
+                current.exchangeRates,
+            )
             assertTrue(current.notificationPermissionRequested)
             assertEquals(current, repository.settings.first())
         } finally {

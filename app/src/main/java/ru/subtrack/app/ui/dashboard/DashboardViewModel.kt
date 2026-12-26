@@ -6,11 +6,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.subtrack.app.data.repository.SettingsRepository
 import ru.subtrack.app.data.repository.SubscriptionRepository
+import ru.subtrack.app.model.CurrencyCode
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.PaymentStatus
 import ru.subtrack.app.model.Subscription
@@ -25,6 +28,7 @@ data class DashboardItem(
     val name: String,
     val planName: String,
     val amountText: String,
+    val rubEquivalentText: String?,
     val status: PaymentStatus,
     val statusText: String,
     val dueDateText: String,
@@ -37,6 +41,7 @@ sealed interface DashboardUiState {
     data class Content(
         val items: List<DashboardItem>,
         val monthlySummaryText: String,
+        val monthlyOriginalSummaryText: String?,
         val activeCountText: String,
         val nearestLabel: String,
     ) : DashboardUiState
@@ -56,19 +61,27 @@ sealed interface DashboardEffect {
 
 class DashboardViewModel(
     subscriptionRepository: SubscriptionRepository,
+    settingsRepository: SettingsRepository,
     private val today: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
     private val _effects = Channel<DashboardEffect>(Channel.BUFFERED)
     val effects: Flow<DashboardEffect> = _effects.receiveAsFlow()
 
-    val uiState: StateFlow<DashboardUiState> = subscriptionRepository.observeAll()
-        .map { subscriptions -> mapToUiState(subscriptions, today()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = DashboardUiState.Loading,
+    val uiState: StateFlow<DashboardUiState> = combine(
+        subscriptionRepository.observeAll(),
+        settingsRepository.settings,
+    ) { subscriptions, settings ->
+        mapToUiState(
+            subscriptions = subscriptions,
+            exchangeRates = settings.exchangeRates,
+            currentDate = today(),
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = DashboardUiState.Loading,
+    )
 
     fun onEvent(event: DashboardEvent) {
         viewModelScope.launch {
@@ -88,6 +101,7 @@ class DashboardViewModel(
 
     private fun mapToUiState(
         subscriptions: List<Subscription>,
+        exchangeRates: ExchangeRates,
         currentDate: LocalDate,
     ): DashboardUiState {
         if (subscriptions.isEmpty()) return DashboardUiState.Empty
@@ -99,11 +113,21 @@ class DashboardViewModel(
 
         val items = sorted.map { subscription ->
             val snapshot = SubscriptionStatusCalculator.snapshot(subscription, currentDate)
+            val rubEquivalentText = if (subscription.currency == CurrencyCode.RUB) {
+                null
+            } else {
+                val rubMinor = exchangeRates.convertToRubMinor(
+                    amountMinor = subscription.amountMinor,
+                    currency = subscription.currency,
+                )
+                Formatting.formatRubEstimate(rubMinor)
+            }
             DashboardItem(
                 id = subscription.id,
                 name = subscription.name,
                 planName = subscription.planName,
                 amountText = Formatting.formatMoney(subscription.amountMinor, subscription.currency),
+                rubEquivalentText = rubEquivalentText,
                 status = snapshot.status,
                 statusText = Formatting.formatStatusRow(snapshot.daysLeft, snapshot.status),
                 dueDateText = "до ${formatCompactDate(subscription.paidUntil, currentDate)}",
@@ -111,13 +135,14 @@ class DashboardViewModel(
             )
         }
 
-        val summary = SubscriptionStatusCalculator.monthlySummary(sorted)
+        val summary = SubscriptionStatusCalculator.monthlySummary(sorted, exchangeRates)
         val nearest = sorted.first()
         val nearestLabel = "${nearest.name} · ${formatCompactDate(nearest.paidUntil, currentDate)}"
 
         return DashboardUiState.Content(
             items = items,
-            monthlySummaryText = Formatting.formatMonthlySummary(summary),
+            monthlySummaryText = Formatting.formatMonthlyRubSummary(summary),
+            monthlyOriginalSummaryText = Formatting.formatOriginalCurrenciesBreakdown(summary),
             activeCountText = formatActiveCount(sorted.size),
             nearestLabel = nearestLabel,
         )

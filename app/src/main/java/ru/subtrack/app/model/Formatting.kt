@@ -19,7 +19,7 @@ object Formatting {
     private val SHORT_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", RU_LOCALE)
     private val FULL_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", RU_LOCALE)
     private val WHITESPACE_REGEX = Regex("[\\s\\u00A0\\u202F]+")
-    private val AMOUNT_REGEX = Regex("^\\d+([.,]\\d{1,2})?$")
+    private val AMOUNT_REGEX = Regex("^[0-9]+([.,][0-9]{1,2})?$")
 
     fun formatMoney(amountMinor: Long, currency: CurrencyCode): String {
         val isWhole = amountMinor % 100L == 0L
@@ -38,6 +38,21 @@ object Formatting {
             formatter.format(BigDecimal.valueOf(amountMinor, 2))
         }
         return "$formattedNumber ${currency.symbol}"
+    }
+
+    fun formatRubEstimate(rubMinor: Long): String {
+        val roundedWholeMinor = ((rubMinor + 50L) / 100L) * 100L
+        return "≈ ${formatMoney(roundedWholeMinor, CurrencyCode.RUB)}"
+    }
+
+    fun formatAmountForInput(amountMinor: Long): String {
+        val whole = amountMinor / 100L
+        val frac = abs(amountMinor % 100L)
+        return if (frac == 0L) {
+            whole.toString()
+        } else {
+            "$whole,${frac.toString().padStart(2, '0')}"
+        }
     }
 
     fun parseAmountToMinor(input: String): Long? {
@@ -61,6 +76,29 @@ object Formatting {
         }
         return "$prefix$joined / мес"
     }
+
+    fun formatMonthlyRubSummary(summary: MonthlySummary): String {
+        if (summary.totals.isEmpty()) {
+            return "${formatMoney(0L, CurrencyCode.RUB)} / мес"
+        }
+        return if (summary.hasForeignCurrency || summary.hasApproximateYearly) {
+            "${formatRubEstimate(summary.totalRubMinor)} / мес"
+        } else {
+            "${formatMoney(summary.totalRubMinor, CurrencyCode.RUB)} / мес"
+        }
+    }
+
+    fun formatOriginalCurrenciesBreakdown(summary: MonthlySummary): String? {
+        if (!summary.hasForeignCurrency || summary.totals.isEmpty()) return null
+        return summary.totals.joinToString(separator = " + ") { total ->
+            formatMoney(total.monthlyAmountMinor, total.currency)
+        }
+    }
+
+    fun formatExchangeRatesSummary(rates: ExchangeRates): String =
+        "1 zł = ${formatMoney(rates.plnToRubMinor, CurrencyCode.RUB)} · " +
+            "1 $ = ${formatMoney(rates.usdToRubMinor, CurrencyCode.RUB)} · " +
+            "1 € = ${formatMoney(rates.eurToRubMinor, CurrencyCode.RUB)}"
 
     fun formatDaysPlural(days: Long): String {
         val count = abs(days)

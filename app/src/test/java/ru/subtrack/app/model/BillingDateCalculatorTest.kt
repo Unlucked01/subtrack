@@ -121,23 +121,27 @@ class BillingDateCalculatorTest {
     fun presetsAndDeepLinksMatchSpec() {
         assertEquals("Claude", ServicePreset.CLAUDE.defaultName)
         assertEquals("Pro", ServicePreset.CLAUDE.defaultPlan)
-        assertEquals(220_000L, ServicePreset.CLAUDE.defaultAmountMinor)
-        assertEquals(CurrencyCode.RUB, ServicePreset.CLAUDE.defaultCurrency)
+        assertEquals(2_214L, ServicePreset.CLAUDE.defaultAmountMinor)
+        assertEquals(CurrencyCode.EUR, ServicePreset.CLAUDE.defaultCurrency)
+        assertEquals(3, ServicePreset.CLAUDE.tiers.size)
 
         assertEquals("ChatGPT", ServicePreset.CHATGPT.defaultName)
         assertEquals("Plus", ServicePreset.CHATGPT.defaultPlan)
-        assertEquals(220_000L, ServicePreset.CHATGPT.defaultAmountMinor)
-        assertEquals(CurrencyCode.RUB, ServicePreset.CHATGPT.defaultCurrency)
+        assertEquals(9_999L, ServicePreset.CHATGPT.defaultAmountMinor)
+        assertEquals(CurrencyCode.PLN, ServicePreset.CHATGPT.defaultCurrency)
+        assertEquals(4, ServicePreset.CHATGPT.tiers.size)
 
         assertEquals("Gemini", ServicePreset.GEMINI.defaultName)
         assertEquals("AI Pro", ServicePreset.GEMINI.defaultPlan)
-        assertEquals(220_000L, ServicePreset.GEMINI.defaultAmountMinor)
-        assertEquals(CurrencyCode.RUB, ServicePreset.GEMINI.defaultCurrency)
+        assertEquals(9_799L, ServicePreset.GEMINI.defaultAmountMinor)
+        assertEquals(CurrencyCode.PLN, ServicePreset.GEMINI.defaultCurrency)
+        assertEquals(4, ServicePreset.GEMINI.tiers.size)
 
         assertEquals("", ServicePreset.CUSTOM.defaultName)
         assertEquals("", ServicePreset.CUSTOM.defaultPlan)
         assertEquals(null, ServicePreset.CUSTOM.defaultAmountMinor)
         assertEquals(CurrencyCode.RUB, ServicePreset.CUSTOM.defaultCurrency)
+        assertEquals(0, ServicePreset.CUSTOM.tiers.size)
 
         assertEquals("subtrack", DeepLinks.SCHEME)
         assertEquals("subtrack://subscription/abc-123", DeepLinks.subscriptionUri("abc-123"))

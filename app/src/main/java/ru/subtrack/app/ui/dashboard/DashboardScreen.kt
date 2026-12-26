@@ -122,6 +122,7 @@ fun DashboardScreen(
                 is DashboardUiState.Content -> {
                     DashboardSummaryStrip(
                         monthlySummaryText = state.monthlySummaryText,
+                        monthlyOriginalSummaryText = state.monthlyOriginalSummaryText,
                         nearestLabel = state.nearestLabel,
                     )
                     LazyColumn(
@@ -206,6 +207,7 @@ private fun DashboardHeader(
 @Composable
 private fun DashboardSummaryStrip(
     monthlySummaryText: String,
+    monthlyOriginalSummaryText: String?,
     nearestLabel: String,
 ) {
     val colors = FormaTheme.colors
@@ -234,6 +236,16 @@ private fun DashboardSummaryStrip(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!monthlyOriginalSummaryText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = monthlyOriginalSummaryText,
+                        style = MaterialTheme.typography.bodySmall.merge(TabularTextStyle),
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(16.dp))
@@ -316,12 +328,25 @@ private fun DashboardSubscriptionRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = item.amountText,
-                style = MaterialTheme.typography.titleMedium.merge(TabularTextStyle),
-                color = colors.ink,
-                maxLines = 1,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = item.amountText,
+                    style = MaterialTheme.typography.titleMedium.merge(TabularTextStyle),
+                    color = colors.ink,
+                    maxLines = 1,
+                )
+                if (item.rubEquivalentText != null) {
+                    Text(
+                        text = item.rubEquivalentText,
+                        style = MaterialTheme.typography.bodySmall.merge(TabularTextStyle),
+                        color = colors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))

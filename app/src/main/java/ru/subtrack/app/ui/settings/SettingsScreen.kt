@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -60,6 +62,7 @@ import ru.subtrack.app.ui.components.FormaSecondaryButton
 import ru.subtrack.app.ui.components.FormaSegmentedControl
 import ru.subtrack.app.ui.components.FormaSnackbarHost
 import ru.subtrack.app.ui.components.FormaStatusDot
+import ru.subtrack.app.ui.components.FormaTextField
 import ru.subtrack.app.ui.preview.PreviewData
 import ru.subtrack.app.ui.theme.FormaTheme
 import ru.subtrack.app.ui.theme.SubTrackTheme
@@ -267,6 +270,40 @@ fun SettingsScreen(
                 }
 
                 FormaDivider()
+
+                // Row 4: Exchange rates to RUB
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Курсы к рублю",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = colors.ink,
+                        )
+                        Text(
+                            text = state.formattedExchangeRates,
+                            style = MaterialTheme.typography.bodySmall.merge(TabularTextStyle),
+                            color = colors.muted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    FormaSecondaryButton(
+                        text = "Курсы",
+                        onClick = { onEvent(SettingsEvent.OnExchangeRatesClick) },
+                        compact = true,
+                    )
+                }
+
+                FormaDivider()
             }
         }
     }
@@ -279,6 +316,17 @@ fun SettingsScreen(
             onConfirm = { hour, minute ->
                 onEvent(SettingsEvent.OnReminderTimeSelected(hour, minute))
             },
+        )
+    }
+
+    if (state.exchangeRatesDialog.visible) {
+        ExchangeRatesDialog(
+            state = state.exchangeRatesDialog,
+            onPlnChange = { onEvent(SettingsEvent.OnPlnRateChange(it)) },
+            onUsdChange = { onEvent(SettingsEvent.OnUsdRateChange(it)) },
+            onEurChange = { onEvent(SettingsEvent.OnEurRateChange(it)) },
+            onDismiss = { onEvent(SettingsEvent.OnDismissExchangeRatesDialog) },
+            onSave = { onEvent(SettingsEvent.OnSaveExchangeRates) },
         )
     }
 }
@@ -374,6 +422,85 @@ private fun ReminderTimePickerDialog(
             ) {
                 Text(
                     text = "Готово",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.ink,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Отмена",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.muted,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun ExchangeRatesDialog(
+    state: ExchangeRatesDialogState,
+    onPlnChange: (String) -> Unit,
+    onUsdChange: (String) -> Unit,
+    onEurChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val colors = FormaTheme.colors
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.bg,
+        tonalElevation = 0.dp,
+        title = {
+            Text(
+                text = "Курсы к рублю",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Сколько рублей выходит за 1 единицу валюты с учётом комиссии",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+                FormaTextField(
+                    label = "1 zł (PLN) → ₽",
+                    value = state.plnInput,
+                    onValueChange = onPlnChange,
+                    placeholder = "22",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                FormaTextField(
+                    label = "1 $ (USD) → ₽",
+                    value = state.usdInput,
+                    onValueChange = onUsdChange,
+                    placeholder = "110",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                FormaTextField(
+                    label = "1 € (EUR) → ₽",
+                    value = state.eurInput,
+                    onValueChange = onEurChange,
+                    placeholder = "100",
+                    errorText = state.error,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSave) {
+                Text(
+                    text = "Сохранить",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.ink,
                 )

@@ -28,6 +28,7 @@ import ru.subtrack.app.data.repository.SettingsRepository
 import ru.subtrack.app.model.AppSettings
 import ru.subtrack.app.model.BillingPeriod
 import ru.subtrack.app.model.CurrencyCode
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.ServicePreset
 import ru.subtrack.app.model.Subscription
 import ru.subtrack.app.model.ThemeMode
@@ -432,6 +433,9 @@ class SubscriptionRepositoryTest {
         }
         override suspend fun setReminderTime(hour: Int, minute: Int) {
             state.value = state.value.copy(reminderHour = hour, reminderMinute = minute)
+        }
+        override suspend fun setExchangeRates(rates: ExchangeRates) {
+            state.value = state.value.copy(exchangeRates = rates)
         }
         override suspend fun markNotificationPermissionRequested() {
             state.value = state.value.copy(notificationPermissionRequested = true)

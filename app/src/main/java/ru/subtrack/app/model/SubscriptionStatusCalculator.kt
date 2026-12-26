@@ -31,15 +31,22 @@ object SubscriptionStatusCalculator {
         )
     }
 
-    fun monthlySummary(subscriptions: List<Subscription>): MonthlySummary {
+    fun monthlySummary(
+        subscriptions: List<Subscription>,
+        exchangeRates: ExchangeRates = ExchangeRates(),
+    ): MonthlySummary {
         if (subscriptions.isEmpty()) {
             return MonthlySummary(
                 totals = emptyList(),
                 hasApproximateYearly = false,
+                totalRubMinor = 0L,
+                hasForeignCurrency = false,
             )
         }
         val totalsByCurrency = mutableMapOf<CurrencyCode, Long>()
         var hasYearly = false
+        var hasForeign = false
+        var totalRubMinor = 0L
         for (subscription in subscriptions) {
             val monthlyAmount = when (subscription.billingPeriod) {
                 BillingPeriod.MONTHLY -> subscription.amountMinor
@@ -48,6 +55,10 @@ object SubscriptionStatusCalculator {
                     (subscription.amountMinor + 6L) / 12L
                 }
             }
+            if (subscription.currency != CurrencyCode.RUB) {
+                hasForeign = true
+            }
+            totalRubMinor += exchangeRates.convertToRubMinor(monthlyAmount, subscription.currency)
             totalsByCurrency[subscription.currency] =
                 (totalsByCurrency[subscription.currency] ?: 0L) + monthlyAmount
         }
@@ -57,6 +68,8 @@ object SubscriptionStatusCalculator {
         return MonthlySummary(
             totals = totals,
             hasApproximateYearly = hasYearly,
+            totalRubMinor = totalRubMinor,
+            hasForeignCurrency = hasForeign,
         )
     }
 }

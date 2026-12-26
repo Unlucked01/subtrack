@@ -16,6 +16,8 @@ import ru.subtrack.app.data.repository.SettingsRepository
 import ru.subtrack.app.data.repository.SubscriptionRepository
 import ru.subtrack.app.model.BillingDateCalculator
 import ru.subtrack.app.model.BillingPeriod
+import ru.subtrack.app.model.CurrencyCode
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.PaymentEvent
 import ru.subtrack.app.model.PaymentStatus
@@ -87,15 +89,17 @@ class SubscriptionDetailsViewModel(
     val uiState: StateFlow<SubscriptionDetailsUiState> = combine(
         subscriptionRepository.observeById(subscriptionId),
         subscriptionRepository.observePayments(subscriptionId),
+        settingsRepository.settings,
         isRenewing,
         isHistorySheetOpen,
-    ) { subscription, payments, renewing, historyOpen ->
+    ) { subscription, payments, settings, renewing, historyOpen ->
         if (subscription == null) {
             SubscriptionDetailsUiState.NotFound
         } else {
             buildContentState(
                 subscription = subscription,
                 payments = payments,
+                exchangeRates = settings.exchangeRates,
                 isRenewing = renewing,
                 isHistorySheetOpen = historyOpen,
                 currentDate = today(),
@@ -194,6 +198,7 @@ class SubscriptionDetailsViewModel(
     private fun buildContentState(
         subscription: Subscription,
         payments: List<PaymentEvent>,
+        exchangeRates: ExchangeRates,
         isRenewing: Boolean,
         isHistorySheetOpen: Boolean,
         currentDate: LocalDate,
@@ -209,7 +214,17 @@ class SubscriptionDetailsViewModel(
             BillingPeriod.MONTHLY -> "раз в месяц"
             BillingPeriod.YEARLY -> "раз в год"
         }
-        val subtitle = "${Formatting.formatMoney(subscription.amountMinor, subscription.currency)} · $periodText"
+        val priceText = Formatting.formatMoney(subscription.amountMinor, subscription.currency)
+        val rubPart = if (subscription.currency == CurrencyCode.RUB) {
+            ""
+        } else {
+            val rubMinor = exchangeRates.convertToRubMinor(
+                amountMinor = subscription.amountMinor,
+                currency = subscription.currency,
+            )
+            " (${Formatting.formatRubEstimate(rubMinor)})"
+        }
+        val subtitle = "$priceText$rubPart · $periodText"
         val statusText = when (snapshot.status) {
             PaymentStatus.OVERDUE -> "Просрочено на ${abs(snapshot.daysLeft)} дн."
             PaymentStatus.DUE_TODAY -> "Срок оплаты сегодня"

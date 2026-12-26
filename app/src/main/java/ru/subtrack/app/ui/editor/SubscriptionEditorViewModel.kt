@@ -16,13 +16,13 @@ import ru.subtrack.app.data.repository.SubscriptionRepository
 import ru.subtrack.app.model.BillingDateCalculator
 import ru.subtrack.app.model.BillingPeriod
 import ru.subtrack.app.model.CurrencyCode
+import ru.subtrack.app.model.ExchangeRates
 import ru.subtrack.app.model.Formatting
 import ru.subtrack.app.model.ServicePreset
 import ru.subtrack.app.model.Subscription
 import ru.subtrack.app.notifications.ReminderPlanner
 import ru.subtrack.app.notifications.SubscriptionNotificationDisplayer
 import java.time.LocalDate
-import java.util.Locale
 import java.util.UUID
 
 data class SubscriptionEditorUiState(
@@ -30,11 +30,13 @@ data class SubscriptionEditorUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val preset: ServicePreset = ServicePreset.CLAUDE,
+    val selectedTierId: String? = ServicePreset.CLAUDE.defaultTierId,
     val name: String = ServicePreset.CLAUDE.defaultName,
     val planName: String = ServicePreset.CLAUDE.defaultPlan,
-    val amountInput: String = "2200",
+    val amountInput: String = ServicePreset.CLAUDE.defaultAmountMinor
+        ?.let(Formatting::formatAmountForInput).orEmpty(),
     val currency: CurrencyCode = ServicePreset.CLAUDE.defaultCurrency,
-    val billingPeriod: BillingPeriod = BillingPeriod.MONTHLY,
+    val exchangeRates: ExchangeRates = ExchangeRates(),
     val paidUntil: LocalDate = LocalDate.now().plusMonths(1),
     val recipientNote: String = "",
     val remind3Days: Boolean = true,
@@ -47,16 +49,27 @@ data class SubscriptionEditorUiState(
 ) {
     val showNameAndPlanFields: Boolean
         get() = isEditing || preset == ServicePreset.CUSTOM
+
+    val showCustomAmountFields: Boolean
+        get() = preset == ServicePreset.CUSTOM || selectedTierId == null
+
+    val rubEstimateText: String?
+        get() {
+            if (currency == CurrencyCode.RUB) return null
+            val minor = Formatting.parseAmountToMinor(amountInput) ?: return null
+            val rubMinor = exchangeRates.convertToRubMinor(minor, currency)
+            return Formatting.formatRubEstimate(rubMinor)
+        }
 }
 
 sealed interface SubscriptionEditorEvent {
     data object OnCancelClick : SubscriptionEditorEvent
     data class OnPresetSelected(val preset: ServicePreset) : SubscriptionEditorEvent
+    data class OnPlanTierSelected(val tierId: String?) : SubscriptionEditorEvent
     data class OnNameChange(val value: String) : SubscriptionEditorEvent
     data class OnPlanNameChange(val value: String) : SubscriptionEditorEvent
     data class OnAmountChange(val value: String) : SubscriptionEditorEvent
     data class OnCurrencySelected(val currency: CurrencyCode) : SubscriptionEditorEvent
-    data class OnBillingPeriodSelected(val period: BillingPeriod) : SubscriptionEditorEvent
     data object OnOpenDatePicker : SubscriptionEditorEvent
     data object OnDismissDatePicker : SubscriptionEditorEvent
     data class OnPaidUntilSelected(val date: LocalDate) : SubscriptionEditorEvent
@@ -91,9 +104,6 @@ class SubscriptionEditorViewModel(
 ) : ViewModel() {
 
     private var originalSubscription: Subscription? = null
-    private var amountEditedByUser: Boolean = subscriptionId != null
-    private var currencyEditedByUser: Boolean = subscriptionId != null
-    private var paidUntilEditedByUser: Boolean = subscriptionId != null
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<SubscriptionEditorUiState> = _uiState.asStateFlow()
@@ -102,6 +112,11 @@ class SubscriptionEditorViewModel(
     val effects: Flow<SubscriptionEditorEffect> = _effects.receiveAsFlow()
 
     init {
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                _uiState.update { it.copy(exchangeRates = settings.exchangeRates) }
+            }
+        }
         if (subscriptionId != null) {
             loadSubscription(subscriptionId)
         }
@@ -113,6 +128,7 @@ class SubscriptionEditorViewModel(
                 viewModelScope.launch { _effects.send(SubscriptionEditorEffect.NavigateBack) }
             }
             is SubscriptionEditorEvent.OnPresetSelected -> handlePresetSelected(event.preset)
+            is SubscriptionEditorEvent.OnPlanTierSelected -> handlePlanTierSelected(event.tierId)
             is SubscriptionEditorEvent.OnNameChange -> {
                 _uiState.update {
                     it.copy(
@@ -122,22 +138,30 @@ class SubscriptionEditorViewModel(
                 }
             }
             is SubscriptionEditorEvent.OnPlanNameChange -> {
-                _uiState.update { it.copy(planName = event.value.take(MAX_PLAN_NAME_LENGTH)) }
+                _uiState.update {
+                    it.copy(
+                        planName = event.value.take(MAX_PLAN_NAME_LENGTH),
+                        selectedTierId = null,
+                    )
+                }
             }
             is SubscriptionEditorEvent.OnAmountChange -> {
-                amountEditedByUser = true
                 _uiState.update {
                     it.copy(
                         amountInput = event.value,
+                        selectedTierId = null,
                         amountError = null,
                     )
                 }
             }
             is SubscriptionEditorEvent.OnCurrencySelected -> {
-                currencyEditedByUser = true
-                _uiState.update { it.copy(currency = event.currency) }
+                _uiState.update {
+                    it.copy(
+                        currency = event.currency,
+                        selectedTierId = null,
+                    )
+                }
             }
-            is SubscriptionEditorEvent.OnBillingPeriodSelected -> handleBillingPeriodSelected(event.period)
             SubscriptionEditorEvent.OnOpenDatePicker -> {
                 _uiState.update { it.copy(showDatePicker = true) }
             }
@@ -145,7 +169,6 @@ class SubscriptionEditorViewModel(
                 _uiState.update { it.copy(showDatePicker = false) }
             }
             is SubscriptionEditorEvent.OnPaidUntilSelected -> {
-                paidUntilEditedByUser = true
                 _uiState.update { it.copy(paidUntil = event.date, showDatePicker = false) }
             }
             is SubscriptionEditorEvent.OnRecipientNoteChange -> {
@@ -178,15 +201,16 @@ class SubscriptionEditorViewModel(
     private fun initialState(): SubscriptionEditorUiState {
         val currentDate = today()
         val defaultPreset = ServicePreset.CLAUDE
+        val defaultTier = defaultPreset.defaultTier
         return SubscriptionEditorUiState(
             isEditing = subscriptionId != null,
             isLoading = subscriptionId != null,
             preset = defaultPreset,
+            selectedTierId = defaultTier?.id,
             name = defaultPreset.defaultName,
-            planName = defaultPreset.defaultPlan,
-            amountInput = defaultPreset.defaultAmountMinor?.let(::formatAmountForInput).orEmpty(),
-            currency = defaultPreset.defaultCurrency,
-            billingPeriod = BillingPeriod.MONTHLY,
+            planName = defaultTier?.planName.orEmpty(),
+            amountInput = defaultTier?.amountMinor?.let(Formatting::formatAmountForInput).orEmpty(),
+            currency = defaultTier?.currency ?: CurrencyCode.RUB,
             paidUntil = currentDate.plusMonths(1),
             recipientNote = "",
             remind3Days = true,
@@ -204,19 +228,21 @@ class SubscriptionEditorViewModel(
                 return@launch
             }
             originalSubscription = existing
-            amountEditedByUser = true
-            currencyEditedByUser = true
-            paidUntilEditedByUser = true
+            val matchedTier = existing.preset.findMatchingTier(
+                planName = existing.planName,
+                amountMinor = existing.amountMinor,
+                currency = existing.currency,
+            )
             _uiState.update {
                 it.copy(
                     isEditing = true,
                     isLoading = false,
                     preset = existing.preset,
+                    selectedTierId = matchedTier?.id,
                     name = existing.name,
                     planName = existing.planName,
-                    amountInput = formatAmountForInput(existing.amountMinor),
+                    amountInput = Formatting.formatAmountForInput(existing.amountMinor),
                     currency = existing.currency,
-                    billingPeriod = existing.billingPeriod,
                     paidUntil = existing.paidUntil,
                     recipientNote = existing.recipientNote,
                     remind3Days = existing.remind3Days,
@@ -230,25 +256,31 @@ class SubscriptionEditorViewModel(
     private fun handlePresetSelected(newPreset: ServicePreset) {
         _uiState.update { state ->
             if (state.preset == newPreset) return@update state
+            val defaultTier = newPreset.defaultTier
             if (state.isEditing) {
-                state.copy(preset = newPreset)
-            } else {
-                val updatedAmount = if (amountEditedByUser) {
-                    state.amountInput
-                } else {
-                    newPreset.defaultAmountMinor?.let(::formatAmountForInput).orEmpty()
-                }
-                val updatedCurrency = if (amountEditedByUser || currencyEditedByUser) {
-                    state.currency
-                } else {
-                    newPreset.defaultCurrency
-                }
                 state.copy(
                     preset = newPreset,
+                    selectedTierId = null,
+                )
+            } else if (defaultTier != null) {
+                state.copy(
+                    preset = newPreset,
+                    selectedTierId = defaultTier.id,
                     name = newPreset.defaultName,
-                    planName = newPreset.defaultPlan,
-                    amountInput = updatedAmount,
-                    currency = updatedCurrency,
+                    planName = defaultTier.planName,
+                    amountInput = Formatting.formatAmountForInput(defaultTier.amountMinor),
+                    currency = defaultTier.currency,
+                    nameError = null,
+                    amountError = null,
+                )
+            } else {
+                state.copy(
+                    preset = newPreset,
+                    selectedTierId = null,
+                    name = "",
+                    planName = "",
+                    amountInput = "",
+                    currency = CurrencyCode.RUB,
                     nameError = null,
                     amountError = null,
                 )
@@ -256,21 +288,23 @@ class SubscriptionEditorViewModel(
         }
     }
 
-    private fun handleBillingPeriodSelected(period: BillingPeriod) {
+    private fun handlePlanTierSelected(tierId: String?) {
         _uiState.update { state ->
-            val updatedPaidUntil = if (!state.isEditing && !paidUntilEditedByUser) {
-                val currentDate = today()
-                when (period) {
-                    BillingPeriod.MONTHLY -> currentDate.plusMonths(1)
-                    BillingPeriod.YEARLY -> currentDate.plusYears(1)
-                }
+            val tier = state.preset.tierById(tierId)
+            if (tier != null) {
+                state.copy(
+                    selectedTierId = tier.id,
+                    planName = tier.planName,
+                    amountInput = Formatting.formatAmountForInput(tier.amountMinor),
+                    currency = tier.currency,
+                    amountError = null,
+                )
             } else {
-                state.paidUntil
+                state.copy(
+                    selectedTierId = null,
+                    amountError = null,
+                )
             }
-            state.copy(
-                billingPeriod = period,
-                paidUntil = updatedPaidUntil,
-            )
         }
     }
 
@@ -315,10 +349,10 @@ class SubscriptionEditorViewModel(
             } else {
                 existing.billingAnchorDay
             }
-            val cycleStart = if (paidUntilChanged || existing.billingPeriod != state.billingPeriod) {
+            val cycleStart = if (paidUntilChanged || existing.billingPeriod != BillingPeriod.MONTHLY) {
                 BillingDateCalculator.initialCycleStart(
                     paidUntil = state.paidUntil,
-                    period = state.billingPeriod,
+                    period = BillingPeriod.MONTHLY,
                     today = currentDate,
                 )
             } else {
@@ -330,7 +364,7 @@ class SubscriptionEditorViewModel(
                 planName = trimmedPlan.take(MAX_PLAN_NAME_LENGTH),
                 amountMinor = amountMinor,
                 currency = state.currency,
-                billingPeriod = state.billingPeriod,
+                billingPeriod = BillingPeriod.MONTHLY,
                 cycleStartDate = cycleStart,
                 paidUntil = state.paidUntil,
                 billingAnchorDay = anchorDay,
@@ -347,10 +381,10 @@ class SubscriptionEditorViewModel(
                 planName = trimmedPlan.take(MAX_PLAN_NAME_LENGTH),
                 amountMinor = amountMinor,
                 currency = state.currency,
-                billingPeriod = state.billingPeriod,
+                billingPeriod = BillingPeriod.MONTHLY,
                 cycleStartDate = BillingDateCalculator.initialCycleStart(
                     paidUntil = state.paidUntil,
-                    period = state.billingPeriod,
+                    period = BillingPeriod.MONTHLY,
                     today = currentDate,
                 ),
                 paidUntil = state.paidUntil,
@@ -408,16 +442,6 @@ class SubscriptionEditorViewModel(
             } finally {
                 _uiState.update { it.copy(isSaving = false) }
             }
-        }
-    }
-
-    private fun formatAmountForInput(amountMinor: Long): String {
-        val major = amountMinor / 100L
-        val minor = amountMinor % 100L
-        return if (minor == 0L) {
-            major.toString()
-        } else {
-            "%d,%02d".format(Locale.ROOT, major, minor)
         }
     }
 
